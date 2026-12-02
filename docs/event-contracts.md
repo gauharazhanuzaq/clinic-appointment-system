@@ -26,11 +26,11 @@ All appointment events use the following common structure:
 {
   "eventId": "evt-001",
   "eventType": "AppointmentCreated",
-  "occurredAt": "2026-12-10T09:00:00Z",
-  "appointmentId": "apt-001",
-  "patientId": "pat-001",
-  "doctorId": "doc-001",
-  "appointmentDate": "2026-12-15T10:00:00Z"
+  "occurredAt": "2026-12-10T09:00:00",
+  "appointmentId": 101,
+  "patientId": 201,
+  "doctorId": 301,
+  "appointmentDate": "2026-12-15T10:00:00"
 }
 ```
 
@@ -38,13 +38,28 @@ All appointment events use the following common structure:
 
 | Field | Type | Description |
 |---|---|---|
-| `eventId` | String | Unique event identifier |
-| `eventType` | String | Event name |
-| `occurredAt` | String (ISO 8601) | Event creation timestamp |
-| `appointmentId` | String | Appointment identifier |
-| `patientId` | String | Patient identifier |
-| `doctorId` | String | Doctor identifier |
-| `appointmentDate` | String (ISO 8601) | Appointment date and time |
+| `eventId` | String | Unique event identifier. Used as an idempotency key. |
+| `eventType` | String | Event name. |
+| `occurredAt` | LocalDateTime (ISO 8601) | Date and time when the event was created. |
+| `appointmentId` | Long | Appointment identifier. |
+| `patientId` | Long | Patient identifier. |
+| `doctorId` | Long | Doctor identifier. |
+| `appointmentDate` | LocalDateTime (ISO 8601) | Appointment date and time. |
+
+### Date and Time Format
+
+All date-time fields use the ISO 8601 format without a UTC offset or `Z` suffix.
+
+Example: `2026-12-15T10:00:00`
+
+The application uses the `Asia/Almaty` time zone. Date-time values are interpreted as clinic-local time.
+
+### Identifier Rules
+
+- `eventId` is a String and must be unique.
+- `appointmentId`, `patientId`, and `doctorId` are Long values.
+- Numeric identifiers must be sent as JSON numbers, not strings.
+- All services must use the same identifier types.
 
 ## 4. Event Definitions
 
@@ -60,7 +75,7 @@ All appointment events use the following common structure:
 
 **Expected behavior:**
 
-1. Appointment Service publishes the event after creating an appointment.
+1. Appointment Service publishes the event after successfully creating an appointment.
 2. Notification Service consumes the event.
 3. Notification Service creates a notification record with status `PENDING`.
 
@@ -92,7 +107,7 @@ Additional field:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `cancellationReason` | String | No | Reason for appointment cancellation |
+| `cancellationReason` | String | No | Reason for appointment cancellation. |
 
 **Expected behavior:**
 
@@ -112,7 +127,7 @@ Additional field:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `previousAppointmentDate` | String (ISO 8601) | Yes | Previous appointment date and time |
+| `previousAppointmentDate` | LocalDateTime (ISO 8601) | Yes | Previous appointment date and time. |
 
 **Expected behavior:**
 
@@ -141,9 +156,9 @@ Notification Service consumes appointment events and creates notification record
 
 | Status | Description |
 |---|---|
-| `PENDING` | Notification received and waiting for processing |
-| `SENT` | Notification successfully sent |
-| `FAILED` | Notification delivery or processing failed |
+| `PENDING` | Notification received and waiting for processing. |
+| `SENT` | Notification successfully processed or sent. |
+| `FAILED` | Notification delivery or processing failed. |
 
 For the Walking Skeleton, actual email or SMS delivery is not required. The service can save a notification record and log successful event processing.
 
@@ -198,6 +213,8 @@ For the first integration milestone, only one event is required:
 - Payload changes must be agreed upon by the producer and consumer owners.
 - New events must be documented before implementation.
 - All services must use the same Kafka topic and compatible JSON structures.
+- All date-time values must follow the `Asia/Almaty` local-time convention.
+- All appointment, patient, and doctor identifiers must use the `Long` type.
 
 ---
 

@@ -8,8 +8,6 @@ spring:
     gateway:
       server:
         webflux:
-          # Path prefixes owned by each service. Add new prefixes here (PR to Алинұр).
-          # /internal/** is deliberately NOT routed: service-to-service endpoints are unreachable from outside.
           routes:
             - id: identity-service
               uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
@@ -30,6 +28,10 @@ spring:
           httpclient:
             connect-timeout: 2000
             response-timeout: 10s
+
+clinic:
+  security:
+    jwt-secret: ${JWT_SECRET:local-dev-secret-change-this-to-at-least-32-characters}
 
 management:
   endpoints:

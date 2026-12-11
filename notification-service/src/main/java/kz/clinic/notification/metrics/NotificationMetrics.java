@@ -1,44 +1,35 @@
-
 package kz.clinic.notification.metrics;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import kz.clinic.notification.domain.NotificationType;
 import org.springframework.stereotype.Component;
 
 @Component
 public class NotificationMetrics {
 
+    private final MeterRegistry registry;
     private final Counter received;
     private final Counter processed;
     private final Counter duplicates;
     private final Counter invalid;
-    private final Counter unsupported;
     private final Counter failed;
+    private final Counter deadLettered;
 
     public NotificationMetrics(MeterRegistry registry) {
+        this.registry = registry;
         received = Counter.builder("notification.events.received")
-                .description("Total appointment events received")
-                .register(registry);
-
+                .description("Appointment events received from Kafka").register(registry);
         processed = Counter.builder("notification.events.processed")
-                .description("Total events successfully processed")
-                .register(registry);
-
+                .description("Events that created a notification").register(registry);
         duplicates = Counter.builder("notification.events.duplicates")
-                .description("Total duplicate events ignored")
-                .register(registry);
-
+                .description("Duplicate events ignored (same eventId)").register(registry);
         invalid = Counter.builder("notification.events.invalid")
-                .description("Total invalid events")
-                .register(registry);
-
-        unsupported = Counter.builder("notification.events.unsupported")
-                .description("Total unsupported event types")
-                .register(registry);
-
+                .description("Malformed or unsupported events (sent to the dead-letter topic)").register(registry);
         failed = Counter.builder("notification.events.failed")
-                .description("Total event processing failures")
-                .register(registry);
+                .description("Event processing failures (the record is retried)").register(registry);
+        deadLettered = Counter.builder("notification.events.dead.lettered")
+                .description("Records published to the dead-letter topic").register(registry);
     }
 
     public void incrementReceived() {
@@ -57,11 +48,15 @@ public class NotificationMetrics {
         invalid.increment();
     }
 
-    public void incrementUnsupported() {
-        unsupported.increment();
-    }
-
     public void incrementFailed() {
         failed.increment();
+    }
+
+    public void incrementDeadLettered() {
+        deadLettered.increment();
+    }
+
+    public void deliveryResult(NotificationType type, boolean success) {
+        registry.counter("notification.delivery", "type", type.name(), "result", success ? "sent" : "failed").increment();
     }
 }

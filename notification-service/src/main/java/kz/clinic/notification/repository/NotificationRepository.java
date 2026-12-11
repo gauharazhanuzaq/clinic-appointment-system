@@ -17,7 +17,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     long countByStatus(NotificationStatus status);
 
-    /** FAILED notifications that still have delivery attempts left (used by the retry job). */
     List<Notification> findTop50ByStatusAndAttemptCountLessThanOrderByIdAsc(NotificationStatus status, int attemptCount);
 
     @Query("select n.status as status, count(n) as total from Notification n group by n.status")

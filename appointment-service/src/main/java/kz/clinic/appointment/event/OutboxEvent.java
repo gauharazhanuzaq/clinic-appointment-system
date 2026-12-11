@@ -78,7 +78,6 @@ public class OutboxEvent {
         this.lastError = null;
     }
 
-    /** Records a failed send: retry with exponential backoff (2, 4, 8 ... max 300 s), or give up as DEAD. */
     public void registerFailure(String error, int maxAttempts, LocalDateTime now) {
         this.attempts++;
         this.lastError = error == null ? null : error.substring(0, Math.min(error.length(), 500));
@@ -89,8 +88,6 @@ public class OutboxEvent {
             this.nextAttemptAt = now.plusSeconds(delaySeconds);
         }
     }
-
-    /** Puts a DEAD event back into the queue (admin action after the cause was fixed). */
     public void requeue(LocalDateTime now) {
         this.status = OutboxStatus.PENDING;
         this.attempts = 0;

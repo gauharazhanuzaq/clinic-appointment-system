@@ -3,7 +3,6 @@ package kz.clinic.appointment.client;
 import org.springframework.web.client.HttpStatusCodeException;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Helper for reading the error code out of a failed REST call to another service. */
 final class RemoteErrors {
 
     private RemoteErrors() {

@@ -14,7 +14,7 @@ import java.util.List;
 
 /** Public, read-only slot API (exposed through the gateway). */
 @RestController
-@RequestMapping("/api/slots")
+@RequestMapping({"/api/v1/slots", "/api/slots"})
 public class SlotController {
 
     private final SlotService service;

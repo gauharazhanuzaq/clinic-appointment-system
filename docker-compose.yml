@@ -208,6 +208,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8083/actuator/health/readiness || exit 1"]
       interval: 10s
@@ -226,6 +228,9 @@ services:
     environment:
       <<: *spring-env
       DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      SPRING_PROFILES_ACTIVE: docker
+      NOTIFICATION_SENDER: ${NOTIFICATION_SENDER:-log}   # "failing" shows the delivery failure path in the demo
+      NOTIFICATION_MAX_ATTEMPTS: ${NOTIFICATION_MAX_ATTEMPTS:-3}
     depends_on:
       postgres:
         condition: service_healthy

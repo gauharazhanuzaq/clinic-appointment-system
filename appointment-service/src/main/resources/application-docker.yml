@@ -1,4 +1,4 @@
-# Profile used by docker-compose (SPRING_PROFILES_ACTIVE=docker): JSON logs for log collectors.
+
 logging:
   structured:
     format:

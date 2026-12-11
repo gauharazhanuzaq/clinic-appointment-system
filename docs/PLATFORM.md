@@ -60,16 +60,18 @@ Keep `common` small. Put only code that two or more services really share. Kafka
 | Component | Port in Docker network | Host port | Gateway paths |
 |---|---|---|---|
 | api-gateway | 8080 | **8080** (public entry point) | — |
-| identity-service | 8081 | 127.0.0.1:8081 | `/api/auth/**`, `/api/users/**`, `/api/patients/**`, `/api/doctors/**` |
-| appointment-service | 8082 | 127.0.0.1:8082 | `/api/appointments/**` |
-| schedule-room-service | 8083 | 127.0.0.1:8083 | `/api/rooms/**`, `/api/schedules/**`, `/api/slots/**` |
-| notification-service | 8084 | 127.0.0.1:8084 | `/api/notifications/**` |
+| identity-service | 8081 | 127.0.0.1:8081 | `/api/v1/auth|users|patients|doctors/**` (and the same without `/v1`) |
+| appointment-service | 8082 | 127.0.0.1:8082 | `/api/v1/appointments/**` (and `/api/appointments/**`) |
+| schedule-room-service | 8083 | 127.0.0.1:8083 | `/api/v1/rooms|schedules|slots/**` (and the same without `/v1`) |
+| notification-service | 8084 | 127.0.0.1:8084 | `/api/v1/notifications/**` (and `/api/notifications/**`) |
 | postgres | 5432 | 127.0.0.1:5432 | — |
 | kafka | 9092 (internal) | 127.0.0.1:**9094** | — |
 | kafka-ui (optional) | 8080 | 127.0.0.1:8090 | — |
 | prometheus | 9090 | 127.0.0.1:9090 | — (scrapes `/actuator/prometheus` of every service, config: `infra/prometheus/prometheus.yml`) |
 
 - Docker network: **`clinic-net`**. Inside it, services reach each other by name, e.g. `http://schedule-room-service:8083`.
+- **Versioning:** the public API lives under `/api/v1`; the old `/api/...` paths are kept as an alias (docs/adr/0007-api-versioning.md). `/internal/**` is not versioned.
+- **Swagger:** one UI for all services at `http://localhost:8080/swagger-ui.html`; the gateway re-publishes each service's OpenAPI document under `/docs/<service>/v3/api-docs`.
 - Need a new path prefix? Add it in `api-gateway/src/main/resources/application.yml` (PR to Алинұр).
 - **Public vs internal API.**
   - `/api/**`: public. Routed by the gateway; the JWT filter applies here.

@@ -18,13 +18,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Application layer: turns appointment events into notifications and delivers them.
- *
- * <p>A failed <i>delivery</i> is not a failed <i>message</i>: the event was understood, so the Kafka offset moves on
- * and the notification is stored as FAILED (with its attempt history). It is retried by {@link #retryFailed()} or by an
- * administrator. Only an unusable <i>message</i> ({@link InvalidEventException}) goes to the dead-letter topic.
- */
 @Service
 public class NotificationService {
 
@@ -45,11 +38,6 @@ public class NotificationService {
         this.clock = clock;
     }
 
-    /**
-     * Handles one event. Idempotent: a second delivery of the same {@code eventId} changes nothing.
-     *
-     * @throws InvalidEventException if the event is incomplete or of an unknown type
-     */
     @Transactional
     public void handle(AppointmentEvent event) {
         NotificationType type = validate(event);

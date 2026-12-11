@@ -9,16 +9,6 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
 
-/**
- * Builds the {@link RestClient} used for service-to-service calls to {@code /internal/**} endpoints.
- *
- * <ul>
- *   <li>Every request carries {@code Authorization: Bearer <INTERNAL_API_TOKEN>}. Identity and Schedule reject
- *       {@code /internal/**} calls without it (401), so without this header every booking would fail.</li>
- *   <li>The correlation id of the incoming request (MDC key {@code correlationId}, set by
- *       {@code CorrelationLoggingFilter}) is forwarded, so one booking can be followed through the logs of all services.</li>
- * </ul>
- */
 final class InternalRestClients {
 
     private static final String MDC_CORRELATION_ID = "correlationId";

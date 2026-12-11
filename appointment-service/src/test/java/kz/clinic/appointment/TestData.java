@@ -2,8 +2,6 @@ package kz.clinic.appointment;
 
 import kz.clinic.appointment.client.SlotAvailability;
 import kz.clinic.common.security.CurrentUser;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -11,8 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Set;
 
 
-@SpringBootApplication
-@ConfigurationPropertiesScan
+/** Shared constants and builders for the tests (not a Spring configuration). */
 public final class TestData {
 
     public static final Long PATIENT = 7L;

@@ -3,7 +3,6 @@ spring:
     admin:
       auto-create: false      # no broker in most tests; the Kafka test switches it on
 
-# Test profile. Secrets are test-only values (never reused anywhere else).
 INTERNAL_API_TOKEN: test-only-internal-token-12345678901234567890
 JWT_SECRET: test-only-jwt-secret-12345678901234567890
 

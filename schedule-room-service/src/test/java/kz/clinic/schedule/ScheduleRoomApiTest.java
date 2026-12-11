@@ -1,6 +1,9 @@
 package kz.clinic.schedule;
 
 import com.jayway.jsonpath.JsonPath;
+import kz.clinic.schedule.event.OutboxEvent;
+import kz.clinic.schedule.event.OutboxRepository;
+import kz.clinic.schedule.event.OutboxStatus;
 import kz.clinic.schedule.slot.TimeSlotRepository;
 import kz.clinic.schedule.slot.SlotStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +62,8 @@ class ScheduleRoomApiTest {
     private static final String INTERNAL="Bearer test-only-internal-token-12345678901234567890";
     @Autowired
     TimeSlotRepository slotRepo;
+    @Autowired
+    OutboxRepository outbox;
 
     static final AtomicInteger seq = new AtomicInteger();
     long roomId;
@@ -189,7 +194,115 @@ class ScheduleRoomApiTest {
                 .andExpect(jsonPath("$.status").value(404));
     }
 
+    // --- withdraw: the schedule disappears and a ScheduleCancelled event is queued for Kafka ---
+
+    @Test
+    void withdrawDeletesTheScheduleAndQueuesOneEventListingTheBookedSlots() throws Exception {
+        long scheduleId = id(createSchedule(doctorId, roomId, "09:00", "11:00", 30).andExpect(status().isCreated()));
+        String slots = mvc.perform(get("/api/slots").header("Authorization", auth())
+                        .param("doctorId", "" + doctorId).param("from", DAY).param("status", "AVAILABLE"))
+                .andReturn().getResponse().getContentAsString();
+        long bookedSlot = ((Number) JsonPath.read(slots, "$[0].id")).longValue();
+        long freeSlot = ((Number) JsonPath.read(slots, "$[1].id")).longValue();
+        reserve(bookedSlot, 601).andExpect(status().isOk());
+
+        postJson("/api/schedules/" + scheduleId + "/withdraw", "{\"reason\":\"Doctor is ill\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduleId").value(scheduleId))
+                .andExpect(jsonPath("$.affectedAppointments").value(1));
+
+        // schedule and slots are gone
+        mvc.perform(get("/api/schedules/{id}", scheduleId).header("Authorization", auth())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/slots/{id}", bookedSlot).header("Authorization", auth())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/slots/{id}", freeSlot).header("Authorization", auth())).andExpect(status().isNotFound());
+
+        // exactly one event, keyed by the schedule, with the booked slot and its appointment
+        java.util.List<OutboxEvent> events = outbox.findByAggregateIdOrderByIdAsc(scheduleId);
+        assertThat(events).hasSize(1);
+        OutboxEvent event = events.get(0);
+        assertThat(event.getStatus()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(event.getEventType()).isEqualTo("ScheduleCancelled");
+        String payload = event.getPayload();
+        assertThat((String) JsonPath.read(payload, "$.reason")).isEqualTo("Doctor is ill");
+        assertThat(((Number) JsonPath.read(payload, "$.doctorId")).longValue()).isEqualTo(doctorId);
+        assertThat((String) JsonPath.read(payload, "$.workDate")).isEqualTo(DAY);
+        assertThat((java.util.List<?>) JsonPath.read(payload, "$.reservations")).hasSize(1);
+        assertThat(((Number) JsonPath.read(payload, "$.reservations[0].slotId")).longValue()).isEqualTo(bookedSlot);
+        assertThat(((Number) JsonPath.read(payload, "$.reservations[0].appointmentId")).longValue()).isEqualTo(601L);
+    }
+
+    @Test
+    void withdrawOfAScheduleWithoutBookingsStillPublishesAnEventWithNoReservations() throws Exception {
+        long scheduleId = id(createSchedule(doctorId, roomId, "09:00", "10:00", 30).andExpect(status().isCreated()));
+
+        postJson("/api/schedules/" + scheduleId + "/withdraw", "{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.affectedAppointments").value(0));
+
+        OutboxEvent event = outbox.findByAggregateIdOrderByIdAsc(scheduleId).get(0);
+        assertThat((java.util.List<?>) JsonPath.read(event.getPayload(), "$.reservations")).isEmpty();
+    }
+
+    @Test
+    void withdrawOfAnUnknownScheduleIs404AndWritesNoEvent() throws Exception {
+        long before = outbox.count();
+        postJson("/api/schedules/999999/withdraw", "{}").andExpect(status().isNotFound());
+        assertThat(outbox.count()).isEqualTo(before);
+    }
+
+    @Test
+    void anotherDoctorCannotWithdrawThisSchedule() throws Exception {
+        long scheduleId = id(createSchedule(doctorId, roomId, "09:00", "10:00", 30).andExpect(status().isCreated()));
+        String otherDoctor = "Bearer " + new kz.clinic.common.security.JwtTokens("test-only-jwt-secret-12345678901234567890")
+                .issue(doctorId + 1, "other@example.org", "DOCTOR", 60);
+
+        mvc.perform(post("/api/schedules/{id}/withdraw", scheduleId).header("Authorization", otherDoctor)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(outbox.findByAggregateIdOrderByIdAsc(scheduleId)).isEmpty();
+        mvc.perform(get("/api/schedules/{id}", scheduleId).header("Authorization", auth())).andExpect(status().isOk());
+    }
+
     // --- helpers ---
+
+    // ---------------------------------------------------------------- /api/v1 and security
+
+    @Test
+    void versionedPathsWorkAndCreatedResourcesHaveALocation() throws Exception {
+        String room = mvc.perform(post("/api/v1/rooms").header("Authorization", auth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"V1-%d\",\"name\":\"Versioned\",\"floor\":1}".formatted(seq.incrementAndGet())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long newRoomId = ((Number) JsonPath.read(room, "$.id")).longValue();
+
+        mvc.perform(post("/api/v1/rooms").header("Authorization", auth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"V1-%d\",\"name\":\"Versioned\",\"floor\":1}".formatted(seq.incrementAndGet())))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Location", org.hamcrest.Matchers.startsWith("/api/v1/rooms/")));
+
+        mvc.perform(get("/api/v1/rooms").header("Authorization", auth())).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/slots").header("Authorization", auth()).param("doctorId", "" + doctorId))
+                .andExpect(status().isOk());
+        assertThat(newRoomId).isPositive();
+    }
+
+    @Test
+    void versionedPathsAreProtectedLikeTheOldOnes() throws Exception {
+        String patient = "Bearer " + new kz.clinic.common.security.JwtTokens("test-only-jwt-secret-12345678901234567890")
+                .issue(7, "patient@example.org", "PATIENT", 60);
+
+        mvc.perform(get("/api/v1/rooms")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/rooms")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/rooms").header("Authorization", patient)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/rooms").header("Authorization", patient)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/schedules").header("Authorization", patient)).andExpect(status().isForbidden());
+        // /internal is reachable only with the internal token, never with a user token
+        mvc.perform(get("/internal/slots/1/availability").header("Authorization", auth()))
+                .andExpect(status().isUnauthorized());
+    }
 
     private ResultActions createSchedule(long doctor, long room, String from, String to, int duration) throws Exception {
         return postJson("/api/schedules", """

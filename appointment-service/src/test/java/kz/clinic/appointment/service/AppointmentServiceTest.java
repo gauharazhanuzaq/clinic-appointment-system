@@ -6,7 +6,7 @@ import kz.clinic.appointment.client.ScheduleClient;
 import kz.clinic.appointment.domain.Appointment;
 import kz.clinic.appointment.domain.AppointmentRepository;
 import kz.clinic.appointment.domain.AppointmentStatus;
-import kz.clinic.appointment.event.EventTypes;
+import kz.clinic.common.event.EventTypes;
 import kz.clinic.appointment.event.OutboxEvent;
 import kz.clinic.appointment.event.OutboxRepository;
 import kz.clinic.common.error.ClinicException;

@@ -31,11 +31,6 @@ public class KafkaConsumerConfig {
         handler.addNotRetryableExceptions(InvalidEventException.class);
         return handler;
     }
-
-    /**
-     * The broker has auto topic creation off. Appointment Service declares the same topic; declaring it here too keeps
-     * this service working on its own (same name, partitions and replicas, so the declarations do not conflict).
-     */
     @Bean
     public NewTopic appointmentEventsDltTopic() {
         return TopicBuilder.name(APPOINTMENT_EVENTS_DLT).partitions(3).replicas(1).build();

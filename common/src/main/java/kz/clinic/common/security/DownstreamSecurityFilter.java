@@ -29,8 +29,9 @@ public final class DownstreamSecurityFilter extends OncePerRequestFilter {
             actor=tokens.verify(header.substring(7));
         } catch(JwtException|IllegalArgumentException ex){SecurityResponses.write(req,res,401,"AUTHENTICATION_REQUIRED");return;}
         String role=actor.roles().iterator().next();
-        if((path.startsWith("/api/rooms")||path.startsWith("/api/schedules")) && !Set.of("DOCTOR","ADMIN").contains(role)
-          || (path.startsWith("/api/appointments") && "POST".equals(req.getMethod()) && !Set.of("PATIENT","ADMIN").contains(role))) {
+        String rulePath=path.startsWith("/api/v1/") ? "/api/"+path.substring("/api/v1/".length()) : path;   // v1 and the old path follow the same rules
+        if((rulePath.startsWith("/api/rooms")||rulePath.startsWith("/api/schedules")) && !Set.of("DOCTOR","ADMIN").contains(role)
+          || (rulePath.startsWith("/api/appointments") && "POST".equals(req.getMethod()) && !Set.of("PATIENT","ADMIN").contains(role))) {
             SecurityResponses.write(req,res,403,"ACCESS_DENIED");return;
         }
         // Never allow a caller to supply an identity context; derive it from the verified JWT.

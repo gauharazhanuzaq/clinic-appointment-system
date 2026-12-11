@@ -1,0 +1,29 @@
+# Demo: a doctor withdraws a schedule that has a booking; the appointment is cancelled through Kafka.
+# Run after docker compose up -d --build. Replace the local placeholders with your own demo data.
+# Needs: a doctor (id below), a room and a schedule with a booked slot.
+@base = http://localhost:8080
+@adminToken = paste-an-admin-access-token-here
+@scheduleId = 1
+
+### 1. See the schedule (reservedSlots > 0 means someone has booked)
+GET {{base}}/api/v1/schedules/{{scheduleId}}
+Authorization: Bearer {{adminToken}}
+
+### 2. Plain delete is refused while there are bookings (409 SCHEDULE_HAS_RESERVATIONS)
+DELETE {{base}}/api/v1/schedules/{{scheduleId}}
+Authorization: Bearer {{adminToken}}
+
+### 3. Withdraw: 200 {"scheduleId":..,"affectedAppointments":N}. Kafka event ScheduleCancelled follows.
+POST {{base}}/api/v1/schedules/{{scheduleId}}/withdraw
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"reason":"Doctor is ill"}
+
+### 4. A moment later the appointment is CANCELLED with reason SCHEDULE_CANCELLED: Doctor is ill
+GET {{base}}/api/v1/appointments?status=CANCELLED
+Authorization: Bearer {{adminToken}}
+
+### 5. And the patient has a CANCELLED notification
+GET {{base}}/api/v1/notifications?type=CANCELLED
+Authorization: Bearer {{adminToken}}

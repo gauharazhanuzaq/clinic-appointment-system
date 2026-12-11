@@ -17,20 +17,23 @@ Rules:
 
 ## Public API (through the gateway, `http://localhost:8080`)
 
+The versioned paths are `/api/v1/rooms`, `/api/v1/schedules`, `/api/v1/slots`; the old paths without `/v1` still work as an alias (docs/adr/0007-api-versioning.md). Creating a room or a schedule answers `201` with a `Location` header. `/internal/**` is not versioned.
+
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/rooms` | `{"code":"101","name":"Therapy","floor":1}` → 201 |
-| GET | `/api/rooms?activeOnly=true` | list rooms |
-| GET | `/api/rooms/{id}` | one room |
-| PUT | `/api/rooms/{id}` | update (same body as POST) |
-| DELETE | `/api/rooms/{id}` | deactivate → 200 with the room |
-| POST | `/api/schedules` | `{"doctorId":7,"roomId":1,"workDate":"2026-12-10","startTime":"09:00","endTime":"13:00","slotDurationMinutes":30}` → 201, includes `totalSlots` |
-| GET | `/api/schedules?doctorId=&roomId=&from=&to=` | default range: today … +7 days, max 62 days |
-| GET | `/api/schedules/{id}` | one schedule with `totalSlots`, `reservedSlots` |
-| DELETE | `/api/schedules/{id}` | 204; 409 `SCHEDULE_HAS_RESERVATIONS` if any slot is reserved |
-| GET | `/api/slots?doctorId=&roomId=&status=AVAILABLE&from=&to=` | default range: today only, max 31 days. `status=AVAILABLE` hides slots that have already started |
-| GET | `/api/slots/{id}` | one slot |
-| GET | `/api/slots/{id}/availability` | `{"slotId":1,"available":true,"status":"AVAILABLE",...,"reason":null}`. `reason` is `RESERVED` or `SLOT_IN_PAST` |
+| POST | `/api/v1/rooms` | `{"code":"101","name":"Therapy","floor":1}` → 201 |
+| GET | `/api/v1/rooms?activeOnly=true` | list rooms |
+| GET | `/api/v1/rooms/{id}` | one room |
+| PUT | `/api/v1/rooms/{id}` | update (same body as POST) |
+| DELETE | `/api/v1/rooms/{id}` | deactivate → 200 with the room |
+| POST | `/api/v1/schedules` | `{"doctorId":7,"roomId":1,"workDate":"2026-12-10","startTime":"09:00","endTime":"13:00","slotDurationMinutes":30}` → 201, includes `totalSlots` |
+| GET | `/api/v1/schedules?doctorId=&roomId=&from=&to=` | default range: today … +7 days, max 62 days |
+| GET | `/api/v1/schedules/{id}` | one schedule with `totalSlots`, `reservedSlots` |
+| DELETE | `/api/v1/schedules/{id}` | 204; 409 `SCHEDULE_HAS_RESERVATIONS` if any slot is reserved |
+| POST | `/api/v1/schedules/{id}/withdraw` | `{"reason":"Doctor is ill"}` (optional) → 200 `{"scheduleId":5,"affectedAppointments":2}`. Deletes the schedule **even if slots are booked** and publishes `ScheduleCancelled` to Kafka; Appointment Service then cancels those appointments. 400 `SCHEDULE_IN_PAST` for a past date. Doctor of the schedule or ADMIN. See below. |
+| GET | `/api/v1/slots?doctorId=&roomId=&status=AVAILABLE&from=&to=` | default range: today only, max 31 days. `status=AVAILABLE` hides slots that have already started |
+| GET | `/api/v1/slots/{id}` | one slot |
+| GET | `/api/v1/slots/{id}/availability` | `{"slotId":1,"available":true,"status":"AVAILABLE",...,"reason":null}`. `reason` is `RESERVED` or `SLOT_IN_PAST` |
 
 Role checks (who may create rooms or schedules) are not enforced yet. They come with Мирас's RBAC through `X-User-Roles`.
 
@@ -76,6 +79,20 @@ With `DOCTOR_VALIDATION_ENABLED=true`, creating a schedule calls `GET http://ide
 - Timeout or error: 503 `IDENTITY_UNAVAILABLE`.
 
 This endpoint is a **proposal**. Until Мирас confirms and implements it, validation is off by default and any `doctorId` is accepted.
+
+## Withdrawing a schedule (Kafka)
+
+`DELETE /api/v1/schedules/{id}` refuses a schedule that has bookings. When the doctor falls ill or a room closes,
+use `POST /api/v1/schedules/{id}/withdraw` instead. In **one database transaction** the schedule and its slots are deleted
+and a `ScheduleCancelled` event is written to the outbox table (`outbox_events`, migration `V2`). `OutboxRelay` sends it
+to the topic `schedule-events` (key = schedule id; at-least-once). The event lists the booked slots and the appointment
+that holds each of them. Appointment Service cancels those appointments and Notification Service informs the patients:
+the flow is described in `docs/event-contracts.md`, section 11.
+
+The answer says how many appointments are affected; they are cancelled a moment later, asynchronously.
+If Kafka is down the event stays in the outbox (`PENDING`) and is sent when the broker is back; after
+`clinic.outbox.max-attempts` failed sends it becomes `DEAD` (gauge `schedule.outbox.dead.events`).
+Reserve and release of a slot that no longer exists answer 404, which Appointment Service treats as "nothing to release".
 
 ## Known limitations
 

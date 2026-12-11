@@ -10,7 +10,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-/** Request/response shapes of the public API. Entities never leave the service. */
 public final class NotificationDtos {
 
     private NotificationDtos() {

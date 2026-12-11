@@ -38,10 +38,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Controller slice: the real shared JWT filter (401) and the shared error format run in front of the controller;
- * the services are mocks that decide ownership (403) and existence (404).
- */
 @WebMvcTest(NotificationController.class)
 @Import(GlobalExceptionHandler.class)
 class NotificationControllerTest {

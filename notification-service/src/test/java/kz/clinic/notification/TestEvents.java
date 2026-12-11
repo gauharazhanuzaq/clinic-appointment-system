@@ -5,7 +5,7 @@ import kz.clinic.common.event.EventTypes;
 
 import java.time.LocalDateTime;
 
-/** Builders for appointment events used by several tests. */
+
 public final class TestEvents {
 
     public static final LocalDateTime OCCURRED = LocalDateTime.of(2026, 12, 10, 9, 0);

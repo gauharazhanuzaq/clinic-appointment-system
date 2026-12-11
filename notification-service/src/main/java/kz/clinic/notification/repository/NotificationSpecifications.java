@@ -7,7 +7,6 @@ import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDateTime;
 
-/** Building blocks of the filtered search. A null argument means "no filter". */
 public final class NotificationSpecifications {
 
     private NotificationSpecifications() {

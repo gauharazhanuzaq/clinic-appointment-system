@@ -4,7 +4,7 @@ import kz.clinic.common.event.EventTypes;
 
 import java.util.Optional;
 
-/** What the patient is told. One type per Kafka event type of docs/event-contracts.md. */
+
 public enum NotificationType {
     BOOKED(EventTypes.APPOINTMENT_CREATED),
     CONFIRMED(EventTypes.APPOINTMENT_CONFIRMED),

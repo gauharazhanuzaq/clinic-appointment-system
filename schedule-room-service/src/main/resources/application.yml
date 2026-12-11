@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8083}
+  forward-headers-strategy: framework   # trust X-Forwarded-* from the gateway (OpenAPI server URL = gateway)
 
 spring:
   application:
@@ -14,12 +15,23 @@ spring:
       ddl-auto: validate   # schema is owned by Flyway (db/migration)
   flyway:
     enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
 clinic:
   time-zone: ${CLINIC_TIME_ZONE:Asia/Almaty}
   identity:
     doctor-validation-enabled: ${DOCTOR_VALIDATION_ENABLED:false}
     base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  outbox:                        # relay of the transactional outbox to Kafka (schedule-events)
+    enabled: true
+    poll-interval-ms: 1000
+    batch-size: 50
+    max-attempts: 5
 
 management:
   endpoints:

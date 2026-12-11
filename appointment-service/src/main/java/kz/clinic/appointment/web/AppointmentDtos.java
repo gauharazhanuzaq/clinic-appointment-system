@@ -14,7 +14,6 @@ public final class AppointmentDtos {
     private AppointmentDtos() {
     }
 
-    /** {@code patientId} is optional: a patient always books for themselves; an administrator must send it. */
     public record BookRequest(@NotNull @Positive Long slotId, @Positive Long patientId) {
     }
 

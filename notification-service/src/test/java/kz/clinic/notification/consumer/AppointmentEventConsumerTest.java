@@ -19,7 +19,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** The consumer only parses and delegates; errors must reach the Kafka error handler (retry / dead letter). */
+
 class AppointmentEventConsumerTest {
 
     private NotificationService service;

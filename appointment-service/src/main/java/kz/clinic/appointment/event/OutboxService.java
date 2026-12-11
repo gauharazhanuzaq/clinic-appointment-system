@@ -2,6 +2,7 @@ package kz.clinic.appointment.event;
 
 import kz.clinic.appointment.domain.Appointment;
 import kz.clinic.common.error.NotFoundException;
+import kz.clinic.common.event.AppointmentEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,10 +14,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Transactional outbox, write side. {@link #enqueue} must run inside the same transaction that changes the
- * appointment, so the event exists if and only if the state change is committed. OutboxRelay sends it to Kafka.
- */
 @Service
 public class OutboxService {
 

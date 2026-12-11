@@ -21,14 +21,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * A notification for a patient, created from one appointment event. The aggregate enforces its own rules:
- * <ul>
- *   <li>a SENT notification is final: it cannot be delivered again;</li>
- *   <li>at most {@code maxAttempts} delivery attempts, after that a FAILED notification stays FAILED;</li>
- *   <li>only a SENT notification can be marked as read.</li>
- * </ul>
- */
 @Entity
 @Table(name = "notifications")
 public class Notification {
@@ -117,13 +109,6 @@ public class Notification {
         return n;
     }
 
-    // ---- behaviour ----
-
-    /**
-     * Records the result of one delivery attempt. {@code error} is only used when {@code success} is false.
-     *
-     * @throws ConflictException if the notification was already sent or no attempts are left
-     */
     public void recordDelivery(boolean success, String error, int maxAttempts, LocalDateTime now) {
         if (status == NotificationStatus.SENT) {
             throw new ConflictException("NOTIFICATION_ALREADY_SENT", "Notification " + id + " has already been sent");

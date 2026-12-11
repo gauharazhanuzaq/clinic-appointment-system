@@ -3,7 +3,13 @@ spring:
     admin:
       auto-create: true
 
+# Test-only values (the real ones come from the environment, see .env.example).
+JWT_SECRET: test-only-jwt-secret-12345678901234567890
+INTERNAL_API_TOKEN: test-only-internal-token-12345678901234567890
+
 clinic:
+  security:
+    downstream-enabled: false   # controller tests send X-User-* directly; the JWT filter has its own tests in common
   jobs:
     enabled: false
   outbox:

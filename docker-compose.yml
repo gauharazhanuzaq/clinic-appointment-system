@@ -87,6 +87,24 @@ services:
       kafka:
         condition: service_healthy
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    networks: [clinic-net]
+    ports:
+      - "127.0.0.1:9090:9090"   # http://localhost:9090 -> Status -> Targets
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
   # ---------- application ----------
 
   api-gateway:
@@ -105,6 +123,15 @@ services:
       APPOINTMENT_SERVICE_URL: http://appointment-service:8082
       SCHEDULE_ROOM_SERVICE_URL: http://schedule-room-service:8083
       NOTIFICATION_SERVICE_URL: http://notification-service:8084
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      appointment-service:
+        condition: service_healthy
+      schedule-room-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
       interval: 10s
@@ -149,6 +176,7 @@ services:
     environment:
       <<: *spring-env
       DB_URL: jdbc:postgresql://postgres:5432/appointment_db
+      SPRING_PROFILES_ACTIVE: docker
       IDENTITY_SERVICE_URL: http://identity-service:8081
       SCHEDULE_ROOM_SERVICE_URL: http://schedule-room-service:8083
     depends_on:
@@ -216,3 +244,4 @@ networks:
 
 volumes:
   pgdata:
+  promdata:

@@ -74,7 +74,7 @@ Booking, cancelling and rescheduling call Schedule Service over HTTP. A DB trans
 | timeout, connection error, 5xx | **outcome unknown** — the reservation may have been applied | compensate: release the slot (idempotent) |
 
 ### Book
-1. Check the slot (`availability`), the doctor (`/internal/doctors/{id}`), the patient (`/api/users/{id}`).
+1. Check the slot (`availability`), the doctor (`/internal/doctors/{id}`), the patient (`/internal/patients/{id}`).
 2. tx: insert the appointment as `RESERVING` (unique index guards double booking).
 3. HTTP: `reserve(slotId, appointmentId)`.
    - refused → tx: `FAILED`, no release needed, error returned to the client;
@@ -132,7 +132,7 @@ The consumer side (invalid or unprocessable messages) is Гауһар's: retry, 
 | Target | Call | Used for |
 |---|---|---|
 | Identity | `GET /internal/doctors/{id}` | doctor exists and is active (404 → 400 `DOCTOR_NOT_FOUND`) |
-| Identity | `GET /api/users/{id}` (direct to `identity-service:8081`, not via the gateway) | patient exists, role `PATIENT`, active. **Proposal for Мирас:** add `GET /internal/patients/{id}`; then only `IdentityClient.requirePatient` changes. |
+| Identity | `GET /internal/patients/{id}` (direct to `identity-service:8081`, not via the gateway; bearer `INTERNAL_API_TOKEN`) | patient exists, role `PATIENT`, active (Identity returns 404 otherwise). |
 | Schedule | `GET /internal/slots/{id}/availability` | slot free, in the future; gives `doctorId` and `startAt` |
 | Schedule | `POST /internal/slots/{id}/reserve` / `release` | body `{"appointmentId": 55}`; idempotent |
 

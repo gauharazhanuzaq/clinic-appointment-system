@@ -67,6 +67,7 @@ Keep `common` small. Put only code that two or more services really share. Kafka
 | postgres | 5432 | 127.0.0.1:5432 | — |
 | kafka | 9092 (internal) | 127.0.0.1:**9094** | — |
 | kafka-ui (optional) | 8080 | 127.0.0.1:8090 | — |
+| prometheus | 9090 | 127.0.0.1:9090 | — (scrapes `/actuator/prometheus` of every service, config: `infra/prometheus/prometheus.yml`) |
 
 - Docker network: **`clinic-net`**. Inside it, services reach each other by name, e.g. `http://schedule-room-service:8083`.
 - Need a new path prefix? Add it in `api-gateway/src/main/resources/application.yml` (PR to Алинұр).

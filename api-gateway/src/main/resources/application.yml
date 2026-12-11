@@ -45,7 +45,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
+        include: health,info,prometheus   # "gateway" (route dump) is not exposed: it would be public on :8080
   endpoint:
     health:
       probes:

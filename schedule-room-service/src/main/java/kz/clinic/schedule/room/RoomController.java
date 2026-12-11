@@ -3,7 +3,9 @@ package kz.clinic.schedule.room;
 import jakarta.validation.Valid;
 import kz.clinic.schedule.room.RoomDtos.RoomRequest;
 import kz.clinic.schedule.room.RoomDtos.RoomResponse;
-import org.springframework.http.HttpStatus;
+import jakarta.servlet.http.HttpServletRequest;
+import kz.clinic.common.web.Locations;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,13 +14,12 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/rooms")
+@RequestMapping({"/api/v1/rooms", "/api/rooms"})
 public class RoomController {
 
     private final RoomService service;
@@ -27,10 +28,11 @@ public class RoomController {
         this.service = service;
     }
 
+    /** 201 with a Location header pointing at the new room. */
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public RoomResponse create(@Valid @RequestBody RoomRequest req) {
-        return RoomResponse.from(service.create(req));
+    public ResponseEntity<RoomResponse> create(@Valid @RequestBody RoomRequest req, HttpServletRequest request) {
+        RoomResponse created = RoomResponse.from(service.create(req));
+        return ResponseEntity.created(Locations.of(request, created.id())).body(created);
     }
 
     @GetMapping

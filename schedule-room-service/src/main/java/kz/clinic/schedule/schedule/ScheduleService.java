@@ -4,10 +4,12 @@ import kz.clinic.common.error.BadRequestException;
 import kz.clinic.common.error.ConflictException;
 import kz.clinic.common.error.NotFoundException;
 import kz.clinic.schedule.doctor.DoctorDirectory;
+import kz.clinic.schedule.event.ScheduleEventPublisher;
 import kz.clinic.schedule.room.Room;
 import kz.clinic.schedule.room.RoomService;
 import kz.clinic.schedule.schedule.ScheduleDtos.CreateScheduleRequest;
 import kz.clinic.schedule.schedule.ScheduleDtos.ScheduleResponse;
+import kz.clinic.schedule.schedule.ScheduleDtos.WithdrawScheduleResponse;
 import kz.clinic.schedule.slot.SlotStatus;
 import kz.clinic.schedule.slot.TimeSlot;
 import kz.clinic.schedule.slot.TimeSlotRepository;
@@ -31,14 +33,16 @@ public class ScheduleService {
     private final TimeSlotRepository slots;
     private final RoomService rooms;
     private final DoctorDirectory doctors;
+    private final ScheduleEventPublisher events;
     private final Clock clock;
 
     public ScheduleService(ScheduleRepository schedules, TimeSlotRepository slots, RoomService rooms,
-                           DoctorDirectory doctors, Clock clock) {
+                           DoctorDirectory doctors, ScheduleEventPublisher events, Clock clock) {
         this.schedules = schedules;
         this.slots = slots;
         this.rooms = rooms;
         this.doctors = doctors;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -123,6 +127,25 @@ public class ScheduleService {
         }
         slots.deleteByScheduleId(id);
         schedules.delete(s);
+    }
+
+    /**
+     * Withdraws a schedule even if some of its slots are already booked (the doctor is ill, the room is closed).
+     * In ONE transaction: the schedule and its slots are deleted and a {@code ScheduleCancelled} event listing the
+     * booked slots is written to the outbox. Appointment Service consumes the event and cancels those appointments
+     * (the compensation); Notification Service then tells the patients. A schedule in the past cannot be withdrawn.
+     */
+    @Transactional
+    public WithdrawScheduleResponse withdraw(Long id, String reason) {
+        Schedule s = find(id);
+        if (s.getWorkDate().isBefore(LocalDate.now(clock))) {
+            throw new BadRequestException("SCHEDULE_IN_PAST", "A schedule in the past cannot be withdrawn");
+        }
+        List<TimeSlot> reserved = slots.findBySchedule_IdAndStatusOrderByStartAt(id, SlotStatus.RESERVED);
+        events.scheduleCancelled(s, reason, reserved);
+        slots.deleteByScheduleId(id);
+        schedules.delete(s);
+        return new WithdrawScheduleResponse(id, reserved.size());
     }
 
     private Schedule find(Long id) {

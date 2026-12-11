@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -26,6 +27,17 @@ public final class ScheduleDtos {
             @NotNull LocalTime endTime,
             @NotNull @Min(5) @Max(240) Integer slotDurationMinutes
     ) {
+    }
+
+    /** Example: {"reason": "Doctor is ill"}. The reason is optional and goes into the cancellation notice. */
+    public record WithdrawScheduleRequest(@Size(max = 200) String reason) {
+    }
+
+    /**
+     * @param affectedAppointments number of booked slots; their appointments are cancelled asynchronously
+     *                             (Kafka event ScheduleCancelled), so the cancellation shows up a moment later
+     */
+    public record WithdrawScheduleResponse(Long scheduleId, int affectedAppointments) {
     }
 
     public record ScheduleResponse(Long id, Long doctorId, Long roomId, String roomCode, LocalDate workDate,

@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8082}
+  forward-headers-strategy: framework   # trust X-Forwarded-* from the gateway (OpenAPI server URL = gateway)
 
 spring:
   application:
@@ -18,6 +19,11 @@ spring:
     enabled: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: appointment-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     producer:
       acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -27,10 +33,21 @@ clinic:
   time-zone: ${CLINIC_TIME_ZONE:Asia/Almaty}
   security:
     downstream-enabled: true     # this service validates the JWT itself (kz.clinic.common.security)
+  kafka:                         # retry policy of the schedule-events consumer, then the .DLT topic
+    group-id: appointment-service
+    max-retries: 3
+    backoff-ms: 1000
   identity:
     base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
   schedule:
     base-url: ${SCHEDULE_ROOM_SERVICE_URL:http://localhost:8083}
+  resilience:                    # circuit breakers for the calls to Identity and Schedule
+    failure-rate-threshold: 50   # % of failed calls in the window that opens the circuit
+    minimum-calls: 5             # calls needed before the rate is evaluated
+    sliding-window-size: 10
+    wait-in-open-seconds: 10     # stays open this long, then lets probe calls through
+    half-open-calls: 3
+    verified-account-ttl-minutes: 30   # Identity fallback: accounts verified within this time are still accepted
 
 management:
   endpoints:

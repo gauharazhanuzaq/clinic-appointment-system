@@ -18,7 +18,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Filtered listing. The caller's role decides whose appointments are visible. */
 @Service
 public class AppointmentQueryService {
 
@@ -30,14 +29,6 @@ public class AppointmentQueryService {
         this.em = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
     }
 
-    /**
-     * <ul>
-     *   <li>ADMIN: any filter.</li>
-     *   <li>DOCTOR: always their own appointments (a different doctorId is a 403).</li>
-     *   <li>PATIENT: always their own appointments (a different patientId is a 403).</li>
-     * </ul>
-     * Newest appointment date first. {@code page} is zero-based.
-     */
     @Transactional(readOnly = true)
     public List<Appointment> search(CurrentUser actor, Long patientId, Long doctorId, AppointmentStatus status,
                                     LocalDateTime from, LocalDateTime to, int page, int size) {

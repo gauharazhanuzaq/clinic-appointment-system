@@ -7,10 +7,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-/**
- * Periodic jobs that keep the saga consistent. Safe to run on several instances at once: every change is guarded by
- * optimistic locking or is idempotent (release), so the worst case is wasted work.
- */
 @Component
 public class AppointmentMaintenance {
 

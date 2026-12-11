@@ -30,10 +30,7 @@ import static kz.clinic.notification.repository.NotificationSpecifications.withS
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Real PostgreSQL with the real Flyway migrations (V1 schema, V2 attempts, V3 seed) and ddl-auto=validate:
- * if an entity and a migration disagree, the context does not start.
- */
+
 @Testcontainers
 @ActiveProfiles("test")
 @SpringBootTest(properties = "spring.kafka.listener.auto-startup=false")

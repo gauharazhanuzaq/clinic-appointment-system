@@ -6,7 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Periodically retries FAILED notifications that still have delivery attempts left. */
 @Component
 @ConditionalOnProperty(prefix = "clinic.notification.retry", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class NotificationRetryJob {

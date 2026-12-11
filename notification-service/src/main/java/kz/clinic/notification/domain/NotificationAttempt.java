@@ -12,7 +12,6 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
 
-/** One delivery attempt of a notification (the "many" side of Notification 1 - N NotificationAttempt). */
 @Entity
 @Table(name = "notification_attempts")
 public class NotificationAttempt {

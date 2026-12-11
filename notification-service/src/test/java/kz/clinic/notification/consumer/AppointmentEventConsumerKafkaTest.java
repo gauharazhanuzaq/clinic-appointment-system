@@ -41,10 +41,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-/**
- * The whole Kafka flow against real PostgreSQL and a real Kafka broker:
- * event -> consumer -> notification + delivery attempt in the database, and an unusable message -> dead-letter topic.
- */
+
 @Testcontainers
 @ActiveProfiles("test")
 @SpringBootTest(properties = {

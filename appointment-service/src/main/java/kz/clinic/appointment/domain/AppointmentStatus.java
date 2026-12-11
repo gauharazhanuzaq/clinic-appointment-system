@@ -1,13 +1,5 @@
 package kz.clinic.appointment.domain;
 
-/**
- * <pre>
- * RESERVING --slot reserved--> PENDING --doctor/admin confirms--> CONFIRMED --visit done--> COMPLETED
- *     |                           |                                   |
- *     +--reserve failed--> FAILED +-------------cancel---------------+--> CANCELLED
- * </pre>
- * RESERVING is internal: the appointment row exists, the slot reservation is in flight.
- */
 public enum AppointmentStatus {
     RESERVING,
     PENDING,

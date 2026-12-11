@@ -18,18 +18,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Transactional outbox, read side: sends PENDING rows to Kafka.
- *
- * <ul>
- *   <li><b>At-least-once.</b> A crash between "Kafka acked" and "row marked SENT" re-sends the event.
- *       Consumers dedupe by {@code eventId} (docs/event-contracts.md, section 7).</li>
- *   <li><b>Per-appointment order.</b> The Kafka key is the appointmentId (same partition), and when one event of an
- *       appointment fails, its later events wait in the same poll so they never overtake it.</li>
- *   <li><b>Dead letters.</b> After {@code clinic.outbox.max-attempts} failed sends a row becomes DEAD, is logged at ERROR,
- *       shows up in the {@code appointment.outbox.dead.events} gauge and can be requeued by an admin.</li>
- * </ul>
- */
 @Component
 public class OutboxRelay {
 
@@ -62,8 +50,6 @@ public class OutboxRelay {
             log.error("Outbox relay poll failed", e);
         }
     }
-
-    /** One pass over the due rows. Returns how many events were sent. Public so tests can drive it. */
     public int relayOnce() {
         LocalDateTime now = LocalDateTime.now(clock);
         List<OutboxEvent> due = repo.findByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(

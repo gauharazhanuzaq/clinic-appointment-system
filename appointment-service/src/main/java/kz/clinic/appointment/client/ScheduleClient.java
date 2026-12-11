@@ -1,5 +1,8 @@
 package kz.clinic.appointment.client;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import kz.clinic.appointment.config.ClinicProperties;
 import kz.clinic.common.error.BadRequestException;
 import kz.clinic.common.error.ConflictException;
@@ -18,31 +21,25 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.function.Supplier;
 
-/**
- * Calls the internal API of Schedule &amp; Room Service (docs/SCHEDULE_ROOM_SERVICE.md).
- *
- * <p>Error model (this matters for the saga):
- * <ul>
- *   <li>{@link ConflictException} / {@link NotFoundException} / {@link BadRequestException}: Schedule Service answered
- *       and <b>definitely refused</b>, nothing changed there.</li>
- *   <li>{@link ServiceUnavailableException}: timeout, connection error or 5xx. The outcome is <b>unknown</b>
- *       (the reservation may or may not have been applied), so callers must compensate.</li>
- * </ul>
- * Reserve and release are idempotent on the Schedule side, so every call here is safe to retry.
- * Every call is sent with the internal bearer token, see {@link InternalRestClients}.
- */
 @Component
 public class ScheduleClient {
+
+    /** Error code of the fast failure while the circuit is open: nothing was sent to Schedule Service. */
+    public static final String CIRCUIT_OPEN = "SCHEDULE_CIRCUIT_OPEN";
 
     private static final Logger log = LoggerFactory.getLogger(ScheduleClient.class);
 
     private final RestClient client;
     private final JsonMapper json;
+    private final CircuitBreaker breaker;
 
     public ScheduleClient(ClinicProperties props, RestClient.Builder builder, JsonMapper json,
-                          @Value("${INTERNAL_API_TOKEN}") String internalToken) {
+                          @Value("${INTERNAL_API_TOKEN}") String internalToken, CircuitBreakerRegistry breakers) {
         this.client = InternalRestClients.create(builder, props.schedule().baseUrl(), internalToken);
         this.json = json;
+        this.breaker = breakers.circuitBreaker("schedule");
+        this.breaker.getEventPublisher().onStateTransition(
+                e -> log.warn("Circuit breaker 'schedule': {}", e.getStateTransition()));
     }
 
     public SlotAvailability availability(Long slotId) {
@@ -85,7 +82,18 @@ public class ScheduleClient {
         }
     }
 
+    /** Runs the HTTP call through the circuit breaker; an open circuit is the fallback described above. */
     private <T> T call(Supplier<T> action) {
+        try {
+            return breaker.executeSupplier(() -> send(action));
+        } catch (CallNotPermittedException e) {
+            log.warn("Schedule Service call skipped: circuit breaker is open");
+            throw new ServiceUnavailableException(CIRCUIT_OPEN,
+                    "Schedule Service is temporarily unavailable, please try again in a few seconds");
+        }
+    }
+
+    private <T> T send(Supplier<T> action) {
         try {
             return action.get();
         } catch (HttpStatusCodeException e) {

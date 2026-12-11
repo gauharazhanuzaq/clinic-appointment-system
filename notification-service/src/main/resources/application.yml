@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8084}
+  forward-headers-strategy: framework   # trust X-Forwarded-* from the gateway (OpenAPI server URL = gateway)
 
 spring:
   application:

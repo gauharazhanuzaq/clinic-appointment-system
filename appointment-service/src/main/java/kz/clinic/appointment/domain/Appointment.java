@@ -51,7 +51,6 @@ public class Appointment {
     @Column(name = "slot_release_pending", nullable = false)
     private boolean slotReleasePending;
 
-    /** Equals slotId while the appointment is active, otherwise null (backs the "one active appointment per slot" index). */
     @Column(name = "active_slot_id")
     private Long activeSlotId;
 
@@ -72,10 +71,8 @@ public class Appointment {
     private LocalDateTime updatedAt;
 
     protected Appointment() {
-        // for JPA
     }
 
-    /** A new booking: the row exists, the slot reservation in Schedule Service is still in flight. */
     public static Appointment reserving(Long patientId, Long doctorId, Long slotId, LocalDateTime date, LocalDateTime now) {
         Appointment a = new Appointment();
         a.patientId = patientId;
@@ -87,14 +84,12 @@ public class Appointment {
         return a;
     }
 
-    // ---- state transitions: the aggregate enforces its own business invariants ----
 
     public void markPending(LocalDateTime now) {
         requireStatus(AppointmentStatus.RESERVING, "marked as pending");
         changeStatus(AppointmentStatus.PENDING, now);
     }
 
-    /** Returns false when already confirmed, making the operation idempotent. */
     public boolean confirm(LocalDateTime now) {
         if (status == AppointmentStatus.CONFIRMED) {
             return false;
@@ -105,7 +100,7 @@ public class Appointment {
         return true;
     }
 
-    /** Returns false when already completed, making the operation idempotent. */
+
     public boolean complete(LocalDateTime now) {
         if (status == AppointmentStatus.COMPLETED) {
             return false;
@@ -118,7 +113,6 @@ public class Appointment {
         return true;
     }
 
-    /** The booking could not be finished. {@code releasePending}: the slot may still be held and must be released later. */
     public void fail(boolean releasePending, LocalDateTime now) {
         requireStatus(AppointmentStatus.RESERVING, "failed");
         this.slotReleasePending = releasePending;
@@ -190,7 +184,6 @@ public class Appointment {
         this.updatedAt = now;
     }
 
-    // ---- getters ----
 
     public Long getId() {
         return id;

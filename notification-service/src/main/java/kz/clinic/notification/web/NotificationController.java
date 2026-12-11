@@ -24,10 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Public API (through the gateway). The caller's identity comes from the JWT that the shared security filter verified;
- * ownership is checked in {@link NotificationQueryService}.
- */
 @RestController
 @RequestMapping("/api/v1/notifications")
 @Tag(name = "Notifications")

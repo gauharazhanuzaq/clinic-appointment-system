@@ -20,6 +20,9 @@ public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
 
     Optional<TimeSlot> findByAppointmentId(Long appointmentId);
 
+    /** The booked slots of a schedule (each holds an appointment id). */
+    List<TimeSlot> findBySchedule_IdAndStatusOrderByStartAt(Long scheduleId, SlotStatus status);
+
     long countBySchedule_Id(Long scheduleId);
 
     long countBySchedule_IdAndStatus(Long scheduleId, SlotStatus status);

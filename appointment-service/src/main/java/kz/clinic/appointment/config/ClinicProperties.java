@@ -2,19 +2,14 @@ package kz.clinic.appointment.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/**
- * Settings under {@code clinic.*}. Every nested value falls back to a sane default,
- * so the service also starts with an almost empty configuration.
- *
- * @param timeZone clinic local time zone (all date-times are clinic-local, see docs/event-contracts.md)
- */
 @ConfigurationProperties(prefix = "clinic")
 public record ClinicProperties(
         String timeZone,
         Remote identity,
         Remote schedule,
         Booking booking,
-        Outbox outbox
+        Outbox outbox,
+        Resilience resilience
 ) {
 
     public ClinicProperties {
@@ -33,17 +28,38 @@ public record ClinicProperties(
         if (outbox == null) {
             outbox = new Outbox(50, 5, 1000);
         }
+        if (resilience == null) {
+            resilience = new Resilience(50, 5, 10, 10, 3, 30);
+        }
     }
 
-    /** Base URL of another service inside the Docker network. */
+    public record Resilience(int failureRateThreshold, int minimumCalls, int slidingWindowSize,
+                             int waitInOpenSeconds, int halfOpenCalls, int verifiedAccountTtlMinutes) {
+        public Resilience {
+            if (failureRateThreshold <= 0 || failureRateThreshold > 100) {
+                failureRateThreshold = 50;
+            }
+            if (minimumCalls <= 0) {
+                minimumCalls = 5;
+            }
+            if (slidingWindowSize <= 0) {
+                slidingWindowSize = 10;
+            }
+            if (waitInOpenSeconds <= 0) {
+                waitInOpenSeconds = 10;
+            }
+            if (halfOpenCalls <= 0) {
+                halfOpenCalls = 3;
+            }
+            if (verifiedAccountTtlMinutes <= 0) {
+                verifiedAccountTtlMinutes = 30;
+            }
+        }
+    }
+
     public record Remote(String baseUrl) {
     }
 
-    /**
-     * @param reminderLeadHours      how long before a CONFIRMED appointment ReminderRequested is emitted
-     * @param reservingTimeoutMinutes age after which a booking stuck in RESERVING is failed and compensated
-     * @param leaseSeconds           upper bound of one cancel/reschedule saga on a single appointment
-     */
     public record Booking(int reminderLeadHours, int reservingTimeoutMinutes, int leaseSeconds) {
         public Booking {
             if (reminderLeadHours <= 0) {
@@ -58,11 +74,6 @@ public record ClinicProperties(
         }
     }
 
-    /**
-     * @param batchSize    max outbox rows relayed per poll
-     * @param maxAttempts  failed sends before an event is parked as DEAD
-     * @param pollIntervalMs delay between polls
-     */
     public record Outbox(int batchSize, int maxAttempts, long pollIntervalMs) {
         public Outbox {
             if (batchSize <= 0) {

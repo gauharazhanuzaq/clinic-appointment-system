@@ -11,12 +11,6 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
-/**
- * 1. Strips identity headers sent by clients, so nobody can fake X-User-Id / X-User-Roles.
- *    Мирас's JWT filter runs after this one and sets them from the validated token.
- * 2. Ensures every request has X-Correlation-Id and echoes it in the response.
- * A WebFilter (not a route GlobalFilter) so it also runs for unmatched paths, e.g. 404s.
- */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class CorrelationIdFilter implements WebFilter {

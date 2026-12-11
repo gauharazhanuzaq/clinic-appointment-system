@@ -7,7 +7,6 @@ import kz.clinic.appointment.config.ClinicProperties;
 import kz.clinic.appointment.domain.Appointment;
 import kz.clinic.appointment.domain.AppointmentRepository;
 import kz.clinic.appointment.domain.AppointmentStatus;
-import kz.clinic.appointment.event.EventTypes;
 import kz.clinic.appointment.event.OutboxService;
 import kz.clinic.common.error.BadRequestException;
 import kz.clinic.common.error.ClinicException;
@@ -15,6 +14,8 @@ import kz.clinic.common.error.ConflictException;
 import kz.clinic.common.error.ForbiddenException;
 import kz.clinic.common.error.NotFoundException;
 import kz.clinic.common.error.ServiceUnavailableException;
+import kz.clinic.common.event.EventTypes;
+import kz.clinic.common.event.ScheduleEvent;
 import kz.clinic.common.security.CurrentUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,37 +28,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
-/**
- * The booking flow and the appointment lifecycle.
- *
- * <h3>Why TransactionTemplate and not @Transactional</h3>
- * Booking, cancelling and rescheduling call Schedule Service over HTTP. A database transaction must never stay open
- * during such a call, so each flow is a sequence of short transactions with the HTTP calls between them.
- * That makes the flows <i>sagas</i>: every step that touches Schedule Service has a compensation.
- *
- * <h3>Book</h3>
- * <pre>
- * check slot, doctor, patient  ->  tx1: save RESERVING  ->  HTTP: reserve slot  ->  tx2: PENDING + AppointmentCreated
- *                                                              |
- *        refused (409/404/400): tx: FAILED, nothing to undo    |
- *        unknown outcome (timeout/5xx): tx: FAILED + slotReleasePending -> background job releases the slot
- * </pre>
- * If the process dies between tx1 and tx2 the row stays RESERVING; {@link #failStaleReservations()} fixes that.
- *
- * <h3>Cancel</h3>
- * tx: CANCELLED + event + slotReleasePending, then HTTP release; on success the flag is cleared, otherwise
- * {@link #retryPendingReleases} retries. The patient is never blocked by a Schedule Service outage.
- *
- * <h3>Reschedule</h3>
- * Schedule Service allows one slot per appointment, so: release old -> reserve new -> tx: move + event.
- * Compensation: if reserving the new slot fails, the old slot is reserved again. If that also fails (somebody took it
- * in between) the appointment is cancelled and the patient is told. A single atomic "move" endpoint in Schedule
- * Service would remove this window (see docs/APPOINTMENT_SERVICE.md).
- *
- * <p>Cancel and reschedule hold a short lease on the appointment, so two sagas never interleave on one appointment.
- */
 @Service
 public class AppointmentService {
 
@@ -83,10 +57,6 @@ public class AppointmentService {
         this.props = props;
     }
 
-    // =====================================================================================================
-    // Book
-    // =====================================================================================================
-
     public Appointment book(CurrentUser actor, Long slotId, Long requestedPatientId) {
         Long patientId = resolvePatient(actor, requestedPatientId);
 
@@ -104,7 +74,6 @@ public class AppointmentService {
                 return repo.saveAndFlush(
                         Appointment.reserving(patientId, slot.doctorId(), slot.slotId(), slot.startAt(), now));
             } catch (DataIntegrityViolationException e) {
-                // unique index on active_slot_id: another appointment of ours already holds this slot
                 throw new ConflictException("SLOT_ALREADY_BOOKED", "The slot is already booked");
             }
         });
@@ -112,10 +81,10 @@ public class AppointmentService {
         try {
             schedule.reserve(created.getSlotId(), created.getId());
         } catch (ServiceUnavailableException e) {
-            failBooking(created.getId(), true);    // outcome unknown: the slot may be held, release it later
+            failBooking(created.getId(), !ScheduleClient.CIRCUIT_OPEN.equals(e.getCode()));
             throw e;
         } catch (ClinicException e) {
-            failBooking(created.getId(), false);   // definitely refused: nothing to release
+            failBooking(created.getId(), false);   
             throw e;
         }
 
@@ -142,16 +111,13 @@ public class AppointmentService {
         }
     }
 
-    // =====================================================================================================
-    // Confirm / complete
-    // =====================================================================================================
 
     public Appointment confirm(CurrentUser actor, Long id) {
         requireDoctorOrAdmin(actor, load(id));
         return inTx(() -> {
             Appointment a = load(id);
             if (!a.confirm(now())) {
-                return a;   // idempotent: no second event
+                return a;  
             }
             repo.save(a);
             outbox.enqueue(a, EventTypes.APPOINTMENT_CONFIRMED, null, null);
@@ -166,13 +132,10 @@ public class AppointmentService {
             if (!a.complete(now())) {
                 return a;
             }
-            return repo.save(a);   // no event in the contract for COMPLETED
+            return repo.save(a);  
         });
     }
 
-    // =====================================================================================================
-    // Cancel
-    // =====================================================================================================
 
     public Appointment cancel(CurrentUser actor, Long id, String reason) {
         requireParticipant(actor, load(id));
@@ -196,9 +159,6 @@ public class AppointmentService {
         });
     }
 
-    // =====================================================================================================
-    // Reschedule
-    // =====================================================================================================
 
     public Appointment reschedule(CurrentUser actor, Long id, Long newSlotId) {
         requireParticipant(actor, load(id));
@@ -224,23 +184,21 @@ public class AppointmentService {
         Long oldSlotId = a.getSlotId();
         LocalDateTime oldDate = a.getAppointmentDate();
 
-        // Step 1: free the old slot (Schedule Service allows one slot per appointment).
         try {
             schedule.release(oldSlotId, id);
         } catch (ClinicException e) {
-            restoreSlot(oldSlotId, id);   // the release may have been applied even though we got an error
+            restoreSlot(oldSlotId, id);   
             throw e;
         }
 
-        // Step 2: take the new slot.
         try {
             schedule.reserve(newSlotId, id);
         } catch (ClinicException e) {
             if (e instanceof ServiceUnavailableException) {
-                releaseQuietly(newSlotId, id);   // unknown outcome: the new slot may be held by us
+                releaseQuietly(newSlotId, id);  
             }
             if (restoreSlot(oldSlotId, id)) {
-                throw e;   // back to the old slot, appointment unchanged
+                throw e;   
             }
             loseSlot(id);
             throw new ConflictException("RESCHEDULE_FAILED_SLOT_LOST",
@@ -248,7 +206,6 @@ public class AppointmentService {
                             + "the appointment was cancelled");
         }
 
-        // Step 3: record the move and tell the world.
         try {
             return inTx(() -> {
                 Appointment x = load(id);
@@ -283,7 +240,6 @@ public class AppointmentService {
         }
     }
 
-    /** The patient has no slot any more: cancel the appointment and notify. */
     private void loseSlot(Long id) {
         try {
             inTx(() -> {
@@ -299,21 +255,56 @@ public class AppointmentService {
         }
     }
 
-    // =====================================================================================================
-    // Reads
-    // =====================================================================================================
+    static final String SCHEDULE_CANCELLED = "SCHEDULE_CANCELLED";
+
+    private static final Set<String> NOTHING_TO_CANCEL = Set.of("INVALID_STATUS_TRANSITION", "APPOINTMENT_ALREADY_STARTED");
+
+    public int cancelForWithdrawnSchedule(List<ScheduleEvent.Reservation> reservations, String reason) {
+        String cancellationReason = reason == null || reason.isBlank() ? SCHEDULE_CANCELLED
+                : SCHEDULE_CANCELLED + ": " + reason.trim();
+        int cancelled = 0;
+        for (ScheduleEvent.Reservation reservation : reservations) {
+            if (cancelWithdrawn(reservation, cancellationReason)) {
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
+    private boolean cancelWithdrawn(ScheduleEvent.Reservation reservation, String reason) {
+        Long id = reservation.appointmentId();
+        Appointment current = repo.findById(id).orElse(null);
+        if (current == null || !reservation.slotId().equals(current.getSlotId()) || !current.getStatus().isModifiable()) {
+            log.info("Appointment {} needs no cancellation for withdrawn slot {}", id, reservation.slotId());
+            return false;
+        }
+        try {
+            return withLease(id, () -> inTx(() -> {
+                Appointment a = load(id);
+                if (!reservation.slotId().equals(a.getSlotId()) || !a.getStatus().isModifiable()) {
+                    return false;   // changed since we looked
+                }
+                a.cancel(reason, false, now());
+                repo.save(a);
+                outbox.enqueue(a, EventTypes.APPOINTMENT_CANCELLED, reason, null);
+                log.warn("Appointment {} cancelled: its schedule was withdrawn", id);
+                return true;
+            }));
+        } catch (ConflictException e) {
+            if (NOTHING_TO_CANCEL.contains(e.getCode())) {
+                log.info("Appointment {} was not cancelled for withdrawn slot {}: {}", id, reservation.slotId(), e.getMessage());
+                return false;
+            }
+            throw e;  
+        }
+    }
+
 
     public Appointment get(CurrentUser actor, Long id) {
         Appointment a = load(id);
         requireParticipant(actor, a);
         return a;
     }
-
-    // =====================================================================================================
-    // Background maintenance (called by AppointmentMaintenance, also directly by tests)
-    // =====================================================================================================
-
-    /** Bookings stuck in RESERVING (the service died mid-saga) are failed; their slot is released by the next job. */
     public int failStaleReservations() {
         LocalDateTime now = now();
         int handled = 0;
@@ -337,11 +328,6 @@ public class AppointmentService {
         return handled;
     }
 
-    /**
-     * Releases slots of CANCELLED/FAILED appointments whose release did not go through.
-     * Rows younger than {@code minAge} are skipped: for an unknown-outcome reserve the request may still be in
-     * flight on the Schedule side, and releasing too early would let it land afterwards.
-     */
     public int retryPendingReleases(Duration minAge) {
         int released = 0;
         for (Appointment a : repo.findTop50BySlotReleasePendingTrueAndUpdatedAtBeforeOrderByIdAsc(now().minus(minAge))) {
@@ -385,9 +371,6 @@ public class AppointmentService {
         return requested;
     }
 
-    // =====================================================================================================
-    // Helpers
-    // =====================================================================================================
 
     private Long resolvePatient(CurrentUser actor, Long requested) {
         if (actor.hasRole("ADMIN")) {

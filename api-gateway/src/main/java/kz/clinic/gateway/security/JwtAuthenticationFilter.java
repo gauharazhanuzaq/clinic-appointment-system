@@ -19,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 
-/** Validates access JWTs at the public edge and propagates trusted identity headers downstream. */
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 10)
 public class JwtAuthenticationFilter implements WebFilter {

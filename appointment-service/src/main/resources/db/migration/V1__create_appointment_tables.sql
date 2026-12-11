@@ -1,4 +1,4 @@
--- Appointment Service schema for PostgreSQL.
+
 
 CREATE TABLE appointments (
     id                   BIGSERIAL PRIMARY KEY,
@@ -9,16 +9,14 @@ CREATE TABLE appointments (
     status               VARCHAR(20)  NOT NULL,
     cancellation_reason  VARCHAR(500),
 
-    -- TRUE while a terminal appointment (CANCELLED/FAILED) still has to release its slot in Schedule Service.
     slot_release_pending BOOLEAN      NOT NULL DEFAULT FALSE,
 
-    -- = slot_id while the appointment is active (RESERVING/PENDING/CONFIRMED), otherwise NULL.
-    -- The unique index below therefore means "one active appointment per slot" without a partial index.
+
     active_slot_id       BIGINT,
 
     reminder_requested   BOOLEAN      NOT NULL DEFAULT FALSE,
 
-    -- Lease for sagas (cancel/reschedule) so two of them never run on the same appointment at once.
+
     lease_until          TIMESTAMP,
 
     version              BIGINT       NOT NULL DEFAULT 0,
@@ -34,8 +32,6 @@ CREATE INDEX idx_appointments_patient ON appointments (patient_id, appointment_d
 CREATE INDEX idx_appointments_doctor ON appointments (doctor_id, appointment_date);
 CREATE INDEX idx_appointments_status ON appointments (status);
 
--- Transactional outbox: events are written in the same transaction as the state change,
--- then relayed to Kafka by OutboxRelay (at-least-once; consumers dedupe by event_id).
 CREATE TABLE outbox_events (
     id              BIGSERIAL PRIMARY KEY,
     event_id        VARCHAR(64)   NOT NULL UNIQUE,

@@ -30,14 +30,7 @@ import static kz.clinic.notification.repository.NotificationSpecifications.forPa
 import static kz.clinic.notification.repository.NotificationSpecifications.ofType;
 import static kz.clinic.notification.repository.NotificationSpecifications.withStatus;
 
-/**
- * Read side and patient actions. Ownership rules (the caller comes from the verified JWT):
- * <ul>
- *   <li>PATIENT: only notifications addressed to them;</li>
- *   <li>DOCTOR: only notifications about their own appointments;</li>
- *   <li>ADMIN: everything.</li>
- * </ul>
- */
+
 @Service
 public class NotificationQueryService {
 
@@ -53,7 +46,6 @@ public class NotificationQueryService {
         this.clock = clock;
     }
 
-    /** Filtered, paged search, newest first. {@code page} is zero-based. */
     @Transactional(readOnly = true)
     public Page<Notification> search(CurrentUser actor, Long patientId, Long doctorId, Long appointmentId,
                                      NotificationStatus status, NotificationType type,
@@ -90,7 +82,6 @@ public class NotificationQueryService {
         return attempts.findByNotification_IdOrderByAttemptNoAsc(id);
     }
 
-    /** The patient (or an admin) marks a delivered notification as read. Idempotent. */
     @Transactional
     public Notification markRead(CurrentUser actor, Long id) {
         Notification notification = load(id);
@@ -101,7 +92,6 @@ public class NotificationQueryService {
         return notification;
     }
 
-    /** Admin only: how many notifications are in each status (all statuses present, zero if none). */
     @Transactional(readOnly = true)
     public Map<NotificationStatus, Long> summary(CurrentUser actor) {
         requireAdmin(actor);

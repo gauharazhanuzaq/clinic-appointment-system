@@ -13,9 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Dead-letter handling for events THIS service failed to publish. ADMIN only. */
 @RestController
-@RequestMapping("/api/appointments/outbox")
+@RequestMapping({"/api/v1/appointments/outbox", "/api/appointments/outbox"})
 public class OutboxAdminController {
 
     private final OutboxService outbox;

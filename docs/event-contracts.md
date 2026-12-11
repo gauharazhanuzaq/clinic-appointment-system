@@ -13,8 +13,10 @@ The system uses Apache Kafka for asynchronous communication between microservice
 | Producer | Consumer | Purpose |
 |---|---|---|
 | Appointment Service | Notification Service | Deliver appointment-related events for notification processing |
+| Schedule Service | Appointment Service | A schedule was withdrawn: cancel the appointments that held its slots (section 11) |
 
-**Kafka Topic:** `appointment-events`
+**Kafka Topics:** `appointment-events` (Appointment → Notification), `schedule-events` (Schedule → Appointment).
+Each has a dead-letter topic: `appointment-events.DLT`, `schedule-events.DLT`.
 
 **Message Format:** JSON
 
@@ -206,6 +208,59 @@ For the first integration milestone, only one event is required:
 | Алинұр | Platform Lead | Kafka infrastructure and Docker Compose configuration |
 | Гауһар | Quality Lead | Notification Service, Kafka Consumer, event processing and notification records |
 
+## 11. Schedule Events (topic `schedule-events`)
+
+| Property | Value |
+|---|---|
+| Producer | Schedule Service (transactional outbox, at-least-once) |
+| Consumer | Appointment Service (group `appointment-service`) |
+| Topic | `schedule-events` (3 partitions), dead-letter topic `schedule-events.DLT` |
+| Message key | `scheduleId` (all events of one schedule stay in order) |
+| Java classes | `kz.clinic.common.event.ScheduleEvent`, `EventTypes` (module `common`) |
+
+### 11.1 ScheduleCancelled
+
+**Description:** A doctor or an admin withdrew a schedule that may already have bookings. The schedule and its slots no longer exist.
+
+```json
+{
+  "eventId": "evt-6f1c...",
+  "eventType": "ScheduleCancelled",
+  "occurredAt": "2026-12-10T09:00:00",
+  "scheduleId": 55,
+  "doctorId": 301,
+  "workDate": "2026-12-15",
+  "reason": "Doctor is ill",
+  "reservations": [
+    { "slotId": 701, "appointmentId": 101 },
+    { "slotId": 702, "appointmentId": 102 }
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `eventId` | String | Yes | Unique id (idempotency key). |
+| `eventType` | String | Yes | `ScheduleCancelled`. |
+| `occurredAt` | LocalDateTime | Yes | When the schedule was withdrawn (clinic-local, no offset). |
+| `scheduleId` | Long | Yes | The withdrawn schedule; also the message key. |
+| `doctorId` | Long | Yes | Owner of the schedule. |
+| `workDate` | LocalDate | Yes | The day of the schedule. |
+| `reason` | String | No | Free text, max 200 characters. |
+| `reservations` | Array | Yes | Booked slots at that moment. May be empty. Each item: `slotId` (Long) and `appointmentId` (Long), both required. |
+
+**Expected behavior (compensation):**
+
+1. Appointment Service cancels every listed appointment that is still `PENDING` or `CONFIRMED` and still holds that slot,
+   with `cancellationReason` = `SCHEDULE_CANCELLED` (plus `: <reason>` when given).
+2. For each of them it writes an `AppointmentCancelled` event (section 4.3) to its outbox → Notification Service informs the patient.
+3. Appointments that are already cancelled, completed or moved to another slot are skipped (idempotent).
+
+### 11.2 Errors
+
+* An unusable message (malformed JSON, `eventType` other than `ScheduleCancelled`, missing `eventId`, `scheduleId`, `reservations`, or an item without `slotId`/`appointmentId`) is **not retried**: it goes to `schedule-events.DLT` at once.
+* A transient failure is retried 3 times, 1 second apart (`clinic.kafka.max-retries`, `clinic.kafka.backoff-ms`), then the message goes to `schedule-events.DLT` (same partition number).
+
 ## 10. Contract Change Rules
 
 - Event names must remain consistent across producers and consumers.
@@ -222,4 +277,4 @@ For the first integration milestone, only one event is required:
 
 **Initial Implementation:** `AppointmentCreated`
 
-**Main Kafka Topic:** `appointment-events`
+**Kafka Topics:** `appointment-events`, `schedule-events`

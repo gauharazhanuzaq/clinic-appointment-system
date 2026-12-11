@@ -26,19 +26,21 @@ Rule enforced by the database: **at most one active appointment per slot** (uniq
 
 ## Public API (through the gateway, `http://localhost:8080`)
 
+The versioned path is `/api/v1/appointments`; the old `/api/appointments` still works as an alias (docs/adr/0007-api-versioning.md). `POST` answers `201` with a `Location` header (`/api/v1/appointments/{id}`). Security tests: `AppointmentSecurityTest` (401 and 403 on both paths).
+
 | Method | Path | Who | Description |
 |---|---|---|---|
-| POST | `/api/appointments` | PATIENT (self), ADMIN | `{"slotId":100}` (admin also sends `"patientId":7`) → 201. Doctor and patient are derived from the slot / the token. |
-| GET | `/api/appointments/{id}` | the patient, the doctor of the appointment, ADMIN | one appointment |
-| GET | `/api/appointments?patientId=&doctorId=&status=&from=&to=&page=0&size=20` | any role | **scoped to the caller**: a patient sees their own, a doctor sees their own, ADMIN sees all. Asking for someone else's → 403. `from`/`to` are ISO local date-times (`2026-12-15T09:00:00`), `to` is exclusive. Newest first, `size` ≤ 100. |
-| PATCH | `/api/appointments/{id}/confirm` | doctor of the appointment, ADMIN | PENDING → CONFIRMED. Idempotent. |
-| PATCH | `/api/appointments/{id}/cancel` | patient, doctor of the appointment, ADMIN | optional body `{"reason":"..."}`. PENDING/CONFIRMED → CANCELLED. |
-| PATCH | `/api/appointments/{id}/reschedule` | patient, doctor of the appointment, ADMIN | `{"newSlotId":101}`. Same doctor only. |
-| PATCH | `/api/appointments/{id}/complete` | doctor of the appointment, ADMIN | CONFIRMED → COMPLETED, only after the start time. No event. |
-| GET | `/api/appointments/outbox/dead` | ADMIN | events this service failed to publish (see "Dead letters") |
-| PATCH | `/api/appointments/outbox/{id}/requeue` | ADMIN | put a dead event back into the queue |
+| POST | `/api/v1/appointments` | PATIENT (self), ADMIN | `{"slotId":100}` (admin also sends `"patientId":7`) → 201. Doctor and patient are derived from the slot / the token. |
+| GET | `/api/v1/appointments/{id}` | the patient, the doctor of the appointment, ADMIN | one appointment |
+| GET | `/api/v1/appointments?patientId=&doctorId=&status=&from=&to=&page=0&size=20` | any role | **scoped to the caller**: a patient sees their own, a doctor sees their own, ADMIN sees all. Asking for someone else's → 403. `from`/`to` are ISO local date-times (`2026-12-15T09:00:00`), `to` is exclusive. Newest first, `size` ≤ 100. |
+| PATCH | `/api/v1/appointments/{id}/confirm` | doctor of the appointment, ADMIN | PENDING → CONFIRMED. Idempotent. |
+| PATCH | `/api/v1/appointments/{id}/cancel` | patient, doctor of the appointment, ADMIN | optional body `{"reason":"..."}`. PENDING/CONFIRMED → CANCELLED. |
+| PATCH | `/api/v1/appointments/{id}/reschedule` | patient, doctor of the appointment, ADMIN | `{"newSlotId":101}`. Same doctor only. |
+| PATCH | `/api/v1/appointments/{id}/complete` | doctor of the appointment, ADMIN | CONFIRMED → COMPLETED, only after the start time. No event. |
+| GET | `/api/v1/appointments/outbox/dead` | ADMIN | events this service failed to publish (see "Dead letters") |
+| PATCH | `/api/v1/appointments/outbox/{id}/requeue` | ADMIN | put a dead event back into the queue |
 
-**Why PATCH for state changes.** The gateway filter (Мирас) lets only PATIENT/ADMIN use `POST` on `/api/appointments` (it means "create"), while `PATCH` is open to PATIENT, DOCTOR and ADMIN. Confirm by a doctor needs that.
+**Why PATCH for state changes.** The gateway filter (Мирас) lets only PATIENT/ADMIN use `POST` on `/api/v1/appointments` (it means "create"), while `PATCH` is open to PATIENT, DOCTOR and ADMIN. Confirm by a doctor needs that.
 
 Ownership is checked in the service against the real owner of the appointment (`CurrentUser.from(request)`), as described in `docs/IDENTITY_SERVICE_MIRAS.md`.
 
@@ -61,6 +63,7 @@ Ownership is checked in the service against the real owner of the appointment (`
 | 409 | `CONCURRENT_MODIFICATION` | optimistic lock: someone changed the row at the same time; retry |
 | 409 | `RESCHEDULE_FAILED_SLOT_LOST` | see "Reschedule" below |
 | 503 | `SCHEDULE_UNAVAILABLE`, `IDENTITY_UNAVAILABLE` | a dependency did not answer |
+| 503 | `SCHEDULE_CIRCUIT_OPEN` | the circuit breaker for Schedule Service is open (fast failure, see "Resilience") |
 
 ## Business flows and compensation
 
@@ -123,7 +126,7 @@ The event is inserted into `outbox_events` **in the same DB transaction** as the
 Delivery is **at-least-once**: a crash after Kafka acked but before the row was marked `SENT` re-sends the event. Consumers must dedupe by `eventId` (already agreed in the contract, section 7). When one event of an appointment cannot be sent, its later events wait, so they never overtake it.
 
 ### Dead letters (producer side)
-A failed send is retried with exponential backoff (2, 4, 8 … s, max 5 min). After `clinic.outbox.max-attempts` (5) the row becomes `DEAD`: logged at ERROR, counted in the metric `appointment.outbox.dead.events` (alert on > 0), and listed at `GET /api/appointments/outbox/dead`. After the cause is fixed, an admin requeues it with `PATCH /api/appointments/outbox/{id}/requeue`.
+A failed send is retried with exponential backoff (2, 4, 8 … s, max 5 min). After `clinic.outbox.max-attempts` (5) the row becomes `DEAD`: logged at ERROR, counted in the metric `appointment.outbox.dead.events` (alert on > 0), and listed at `GET /api/v1/appointments/outbox/dead`. After the cause is fixed, an admin requeues it with `PATCH /api/v1/appointments/outbox/{id}/requeue`.
 
 The consumer side (invalid or unprocessable messages) is Гауһар's: retry, then `appointment-events.DLT`.
 
@@ -137,6 +140,67 @@ The consumer side (invalid or unprocessable messages) is Гауһар's: retry, 
 | Schedule | `POST /internal/slots/{id}/reserve` / `release` | body `{"appointmentId": 55}`; idempotent |
 
 Timeouts: connect 2 s, read 3 s.
+
+## Compensation: the schedule is withdrawn (Kafka)
+
+A business process over three services, with a compensating action (docs/event-contracts.md, section 11):
+
+```
+Schedule Service                    Appointment Service                      Notification Service
+POST /schedules/{id}/withdraw
+  tx: delete schedule + slots,
+      outbox: ScheduleCancelled
+  OutboxRelay ──► schedule-events ──► ScheduleEventConsumer
+                                        for each booked slot:
+                                        PENDING/CONFIRMED -> CANCELLED
+                                        reason SCHEDULE_CANCELLED[: text]
+                                        outbox: AppointmentCancelled ──► appointment-events ──► notification
+```
+
+* The consumer (`ScheduleEventConsumer`) is idempotent: an appointment that is already cancelled, finished, or has moved
+  to another slot is skipped, so a duplicate delivery changes nothing and sends no second notification.
+* The slot no longer exists, so no release is needed (`slotReleasePending = false`).
+* A busy appointment (another cancel/reschedule is running) or a database error makes the consumer throw; the error handler
+  retries 3 times, 1 second apart (`clinic.kafka.*`), then publishes the message to **`schedule-events.DLT`**.
+  A malformed message (`InvalidEventException`) is not retried and goes to the DLT at once.
+* Metrics: `appointment_schedule_events_received_total`, `appointment_schedule_events_invalid_total`,
+  `appointment_schedule_cancelled_appointments_total`.
+* Test: `ScheduleWithdrawnTest` (Testcontainers PostgreSQL + Kafka), including the dead-letter case.
+
+**Demo (week 15):** book a slot as a patient, then `POST /api/v1/schedules/{id}/withdraw` as the doctor (see `http/schedule-withdraw.http`):
+the appointment becomes `CANCELLED` with reason `SCHEDULE_CANCELLED`, and a notification of type `CANCELLED` appears.
+Failure path: send a malformed message to `schedule-events` and look at `schedule-events.DLT` in Kafka UI.
+
+## Resilience (circuit breaker and fallback)
+
+Both clients (`IdentityClient`, `ScheduleClient`) call the other service through a Resilience4j circuit breaker
+(`ResilienceConfig`, settings under `clinic.resilience.*`). The breakers are named `identity` and `schedule`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `failure-rate-threshold` | 50 | % of failed calls in the window that opens the circuit |
+| `minimum-calls` / `sliding-window-size` | 5 / 10 | the rate is evaluated after 5 calls, over the last 10 |
+| `wait-in-open-seconds` | 10 | the circuit stays open, then lets `half-open-calls` (3) probe calls through; if they succeed it closes |
+| `verified-account-ttl-minutes` | 30 | how long the Identity fallback trusts an account that was verified earlier |
+
+**What counts as a failure:** only a timeout, a refused connection or a 5xx (`ServiceUnavailableException`).
+A business answer (404, 409, 400) means the service is healthy and never opens the circuit.
+
+**Fallback:**
+
+| Call | When the service is down or the circuit is open |
+|---|---|
+| Identity: doctor / patient check | An account that Identity confirmed within the last 30 minutes is still accepted (a patient can keep booking during a short outage). Any other account: 503 `IDENTITY_UNAVAILABLE`. An account Identity said does not exist is never accepted. |
+| Schedule: availability / reserve | 503 `SCHEDULE_CIRCUIT_OPEN` at once, without waiting for a timeout and without sending anything. The booking is marked `FAILED` with nothing to release. |
+| Schedule: release (cancel, compensation) | The cancellation is already saved; `slotReleasePending` stays set and the background job releases the slot after Schedule Service has recovered. |
+
+**Metrics:** `resilience4j_circuitbreaker_state{name="schedule",state="open"}`, `resilience4j_circuitbreaker_calls_seconds_count`
+and `resilience4j_circuitbreaker_failure_rate` on `/actuator/prometheus`. State changes are logged at WARN.
+
+**Demo (week 15):** `docker compose stop schedule-room-service`, send `POST /api/v1/appointments` a few times: the first
+calls take up to the timeout and return 503 `SCHEDULE_UNAVAILABLE`, then the circuit opens and the answer is an
+immediate 503 `SCHEDULE_CIRCUIT_OPEN`. `docker compose start schedule-room-service`: after the wait time the circuit
+closes and booking works again. Test: `CircuitBreakerTest`.
 
 ## Configuration
 

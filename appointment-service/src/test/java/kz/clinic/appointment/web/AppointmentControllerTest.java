@@ -1,5 +1,6 @@
 package kz.clinic.appointment.web;
 
+import kz.clinic.appointment.PostgresKafkaIntegrationTest;
 import kz.clinic.appointment.client.IdentityClient;
 import kz.clinic.appointment.client.ScheduleClient;
 import kz.clinic.appointment.domain.AppointmentRepository;
@@ -11,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,9 +31,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP level: the X-User-* headers (set by the gateway) drive identity and ownership. */
 @SpringBootTest
+@ImportTestcontainers(PostgresKafkaIntegrationTest.Containers.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class AppointmentControllerTest {
+class AppointmentControllerTest extends kz.clinic.appointment.PostgresKafkaIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired AppointmentRepository appointments;

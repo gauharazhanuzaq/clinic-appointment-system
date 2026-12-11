@@ -1,7 +1,7 @@
 package kz.clinic.appointment.service;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
@@ -10,6 +10,7 @@ import kz.clinic.appointment.domain.Appointment;
 import kz.clinic.appointment.domain.AppointmentStatus;
 import kz.clinic.common.error.ForbiddenException;
 import kz.clinic.common.security.CurrentUser;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,8 +24,11 @@ public class AppointmentQueryService {
 
     public static final int MAX_PAGE_SIZE = 100;
 
-    @PersistenceContext
-    private EntityManager em;
+    private final EntityManager em;
+
+    public AppointmentQueryService(EntityManagerFactory entityManagerFactory) {
+        this.em = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
+    }
 
     /**
      * <ul>

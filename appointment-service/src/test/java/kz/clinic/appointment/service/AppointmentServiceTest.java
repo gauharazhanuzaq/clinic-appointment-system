@@ -1,5 +1,6 @@
 package kz.clinic.appointment.service;
 
+import kz.clinic.appointment.PostgresKafkaIntegrationTest;
 import kz.clinic.appointment.client.IdentityClient;
 import kz.clinic.appointment.client.ScheduleClient;
 import kz.clinic.appointment.domain.Appointment;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -35,10 +37,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Real Spring context + H2 + real Flyway migration; Identity, Schedule and Kafka are mocked. */
+/** Real Spring context + PostgreSQL Testcontainer + real Flyway migration; external HTTP clients and Kafka are mocked. */
 @SpringBootTest
+@ImportTestcontainers(PostgresKafkaIntegrationTest.Containers.class)
 @ActiveProfiles("test")
-class AppointmentServiceTest {
+class AppointmentServiceTest extends kz.clinic.appointment.PostgresKafkaIntegrationTest {
 
     @Autowired AppointmentService service;
     @Autowired AppointmentRepository appointments;

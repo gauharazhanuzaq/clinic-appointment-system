@@ -1,4 +1,4 @@
--- Appointment Service schema. Works on PostgreSQL and on H2 (PostgreSQL mode, used by tests).
+-- Appointment Service schema for PostgreSQL.
 
 CREATE TABLE appointments (
     id                   BIGSERIAL PRIMARY KEY,

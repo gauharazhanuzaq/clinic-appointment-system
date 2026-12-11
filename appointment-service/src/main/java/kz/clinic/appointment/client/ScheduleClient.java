@@ -9,14 +9,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Duration;
 import java.util.function.Supplier;
 
 /**
@@ -30,6 +29,7 @@ import java.util.function.Supplier;
  *       (the reservation may or may not have been applied), so callers must compensate.</li>
  * </ul>
  * Reserve and release are idempotent on the Schedule side, so every call here is safe to retry.
+ * Every call is sent with the internal bearer token, see {@link InternalRestClients}.
  */
 @Component
 public class ScheduleClient {
@@ -39,11 +39,9 @@ public class ScheduleClient {
     private final RestClient client;
     private final JsonMapper json;
 
-    public ScheduleClient(ClinicProperties props, RestClient.Builder builder, JsonMapper json) {
-        SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
-        rf.setConnectTimeout(Duration.ofSeconds(2));
-        rf.setReadTimeout(Duration.ofSeconds(3));
-        this.client = builder.baseUrl(props.schedule().baseUrl()).requestFactory(rf).build();
+    public ScheduleClient(ClinicProperties props, RestClient.Builder builder, JsonMapper json,
+                          @Value("${INTERNAL_API_TOKEN}") String internalToken) {
+        this.client = InternalRestClients.create(builder, props.schedule().baseUrl(), internalToken);
         this.json = json;
     }
 
@@ -108,6 +106,11 @@ public class ScheduleClient {
         if (status == HttpStatus.CONFLICT) {
             return new ConflictException(RemoteErrors.codeOr(err, "SLOT_CONFLICT"),
                     RemoteErrors.messageOr(err, "Slot conflict"));
+        }
+        if (status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN) {
+            // Our own credential was refused: a configuration problem, not a business answer about the slot.
+            log.error("Schedule Service rejected the internal token ({}): check INTERNAL_API_TOKEN", e.getStatusCode());
+            return new ServiceUnavailableException("SCHEDULE_UNAVAILABLE", "Schedule Service is unavailable");
         }
         if (e.getStatusCode().is5xxServerError()) {
             log.warn("Schedule Service answered {}", e.getStatusCode());

@@ -1,0 +1,5 @@
+# Docker Compose: one JSON object per log line; the correlation id (MDC) is included automatically.
+logging:
+  structured:
+    format:
+      console: logstash

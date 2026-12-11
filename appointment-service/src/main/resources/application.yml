@@ -4,21 +4,47 @@ server:
 spring:
   application:
     name: appointment-service
-  # Database (uncomment after adding JPA/Postgres deps). docker-compose already passes DB_URL/DB_USER/DB_PASSWORD.
-  # datasource:
-  #   url: ${DB_URL:jdbc:postgresql://localhost:5432/appointment_db}
-  #   username: ${DB_USER:clinic}
-  #   password: ${DB_PASSWORD:clinic}
-  # Kafka (uncomment after adding spring-boot-starter-kafka). docker-compose passes KAFKA_BOOTSTRAP_SERVERS.
-  # kafka:
-  #   bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+  profiles:
+    default: dev
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/appointment_db}
+    username: ${DB_USER:clinic}
+    password: ${DB_PASSWORD:clinic}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # the schema belongs to Flyway (db/migration)
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+clinic:
+  time-zone: ${CLINIC_TIME_ZONE:Asia/Almaty}
+  security:
+    downstream-enabled: true     # this service validates the JWT itself (kz.clinic.common.security)
+  identity:
+    base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  schedule:
+    base-url: ${SCHEDULE_ROOM_SERVICE_URL:http://localhost:8083}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

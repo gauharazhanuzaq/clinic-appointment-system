@@ -170,7 +170,7 @@ Notification Service must follow these rules:
 - Processing errors must be logged.
 - Failed messages should be retried.
 - Messages that cannot be processed after retries should be sent to a Dead Letter Topic (DLT).
-- Retry count and DLT configuration will be agreed during implementation.
+- Agreed configuration: an invalid message (malformed JSON, missing field, unknown `eventType`) goes to `appointment-events.DLT` immediately; a technical failure is retried 3 times, 1 second apart, and then goes to the DLT. Details: [NOTIFICATION_SERVICE.md](NOTIFICATION_SERVICE.md).
 
 ## 7. Duplicate Event Handling
 

@@ -21,7 +21,9 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q -pl api-gateway -am package -D
 
 # ---- runtime stage ----
 FROM eclipse-temurin:21-jre
-RUN groupadd --system app && useradd --system --gid app --no-create-home app
+# curl is used by the docker-compose healthcheck (it is not part of the JRE image).
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 COPY --from=build /workspace/api-gateway/target/api-gateway-*.jar app.jar
 USER app

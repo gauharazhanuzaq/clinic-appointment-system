@@ -14,6 +14,8 @@ docker compose ps              # wait until everything is "healthy"
 
 API entry point: http://localhost:8080. See `http/identity.http` for login and authenticated requests.
 
+Metrics: http://localhost:9090 (Prometheus, *Status → Targets* must show every service as UP). Kafka UI (optional): `docker compose --profile tools up -d`, http://localhost:8090.
+
 ## Docs
 
 - [docs/PLATFORM.md](docs/PLATFORM.md): Java/Spring/Maven versions, module structure, ports, Docker network, Kafka and DB conventions. **Read before adding code.**

@@ -1,4 +1,5 @@
-spring:
-  config:
-    activate:
-      on-profile: dev
+# Local run from the IDE (default profile). Postgres comes from `docker compose up -d postgres`.
+# NOTE: do not put spring.config.activate.on-profile in a profile-specific file: Spring Boot rejects it at startup.
+logging:
+  level:
+    kz.clinic: DEBUG

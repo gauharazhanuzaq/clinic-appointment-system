@@ -6,24 +6,22 @@ import kz.clinic.common.error.BadRequestException;
 import kz.clinic.common.error.ServiceUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-
-import java.time.Duration;
 
 /**
  * Validates patient and doctor accounts in Identity Service.
  *
  * <ul>
  *   <li>Doctor: {@code GET /internal/doctors/{id}} (only active doctors are returned).</li>
- *   <li>Patient: Identity Service has no internal patient endpoint yet, so {@code GET /api/users/{id}} is called
- *       directly on the service (not via the gateway) and role/active are checked here.
- *       Proposal for Мирас: add {@code GET /internal/patients/{id}} and switch this one line.</li>
+ *   <li>Patient: {@code GET /internal/patients/{id}} (only active patients are returned).</li>
  * </ul>
- * 404 = the account does not exist (400 for the caller). Anything else = Identity Service unavailable (503).
+ * Both calls are sent with the internal bearer token ({@code INTERNAL_API_TOKEN}), see {@link InternalRestClients}.
+ * 404 = the account does not exist (400 for the caller). Anything else (including 401/403 from a wrong token)
+ * = Identity Service unavailable (503), the real reason is in the log.
  */
 @Component
 public class IdentityClient {
@@ -32,11 +30,9 @@ public class IdentityClient {
 
     private final RestClient client;
 
-    public IdentityClient(ClinicProperties props, RestClient.Builder builder) {
-        SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
-        rf.setConnectTimeout(Duration.ofSeconds(2));
-        rf.setReadTimeout(Duration.ofSeconds(3));
-        this.client = builder.baseUrl(props.identity().baseUrl()).requestFactory(rf).build();
+    public IdentityClient(ClinicProperties props, RestClient.Builder builder,
+                          @Value("${INTERNAL_API_TOKEN}") String internalToken) {
+        this.client = InternalRestClients.create(builder, props.identity().baseUrl(), internalToken);
     }
 
     public void requireDoctor(Long doctorId) {
@@ -53,7 +49,7 @@ public class IdentityClient {
     public void requirePatient(Long patientId) {
         UserInfo user;
         try {
-            user = client.get().uri("/api/users/{id}", patientId).retrieve().body(UserInfo.class);
+            user = client.get().uri("/internal/patients/{id}", patientId).retrieve().body(UserInfo.class);
         } catch (HttpClientErrorException.NotFound e) {
             throw new BadRequestException("PATIENT_NOT_FOUND", "Patient " + patientId + " does not exist");
         } catch (RestClientException e) {

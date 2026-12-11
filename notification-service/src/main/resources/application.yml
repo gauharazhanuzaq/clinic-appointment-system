@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: notification-service
+  profiles:
+    default: dev
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/notification_db}
@@ -12,12 +14,9 @@ spring:
     driver-class-name: org.postgresql.Driver
 
   jpa:
-    hibernate:
-      ddl-auto: validate
     open-in-view: false
-    properties:
-      hibernate:
-        format_sql: true
+    hibernate:
+      ddl-auto: validate   # the schema belongs to Flyway (db/migration)
 
   flyway:
     enabled: true
@@ -30,6 +29,20 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
+clinic:
+  time-zone: ${CLINIC_TIME_ZONE:Asia/Almaty}
+  security:
+    downstream-enabled: true     # this service validates the JWT itself (kz.clinic.common.security)
+  notification:
+    sender: ${NOTIFICATION_SENDER:log}                 # log | failing (demo of the failure path)
+    max-attempts: ${NOTIFICATION_MAX_ATTEMPTS:3}
+    retry:
+      enabled: ${NOTIFICATION_RETRY_ENABLED:true}
+      interval-ms: ${NOTIFICATION_RETRY_INTERVAL_MS:30000}
+    kafka:
+      max-retries: ${NOTIFICATION_KAFKA_MAX_RETRIES:3}
+      backoff-ms: ${NOTIFICATION_KAFKA_BACKOFF_MS:1000}
+
 management:
   endpoints:
     web:
@@ -39,9 +52,14 @@ management:
     health:
       probes:
         enabled: true
-  metrics:
-    export:
-      prometheus:
+      group:
+        readiness:
+          include: readinessState,db
+  prometheus:
+    metrics:
+      export:
         enabled: true
 
-clinic.security.downstream-enabled: true
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

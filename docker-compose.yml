@@ -97,7 +97,6 @@ services:
       - "8080:8080"   # the only port clients should use
     environment:
       <<: *spring-env
-      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-this-to-at-least-32-characters}
       IDENTITY_SERVICE_URL: http://identity-service:8081
       APPOINTMENT_SERVICE_URL: http://appointment-service:8082
       SCHEDULE_ROOM_SERVICE_URL: http://schedule-room-service:8083
@@ -119,7 +118,6 @@ services:
       - "127.0.0.1:8081:8081"
     environment:
       <<: *spring-env
-      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-this-to-at-least-32-characters}
       DB_URL: jdbc:postgresql://postgres:5432/identity_db
     depends_on:
       postgres:

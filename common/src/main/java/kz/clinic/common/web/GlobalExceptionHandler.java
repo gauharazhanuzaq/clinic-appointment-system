@@ -8,7 +8,6 @@ import kz.clinic.common.error.ConflictException;
 import kz.clinic.common.error.ForbiddenException;
 import kz.clinic.common.error.NotFoundException;
 import kz.clinic.common.error.ServiceUnavailableException;
-import kz.clinic.common.error.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -40,7 +39,6 @@ public class GlobalExceptionHandler {
             case ConflictException e -> HttpStatus.CONFLICT;
             case BadRequestException e -> HttpStatus.BAD_REQUEST;
             case ForbiddenException e -> HttpStatus.FORBIDDEN;
-            case UnauthorizedException e -> HttpStatus.UNAUTHORIZED;
             case ServiceUnavailableException e -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
         };

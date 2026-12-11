@@ -17,7 +17,6 @@ API entry point: http://localhost:8080. For example, `GET http://localhost:8080/
 
 - [docs/PLATFORM.md](docs/PLATFORM.md): Java/Spring/Maven versions, module structure, ports, Docker network, Kafka and DB conventions. **Read before adding code.**
 - [docs/SCHEDULE_ROOM_SERVICE.md](docs/SCHEDULE_ROOM_SERVICE.md): Schedule & Room Service API, including the internal reserve/release contract.
-- [docs/IDENTITY_SERVICE_MIRAS.md](docs/IDENTITY_SERVICE_MIRAS.md): Identity Service, JWT, roles, gateway authentication and ownership integration.
 
 ## Build & test
 

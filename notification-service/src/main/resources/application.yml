@@ -43,3 +43,5 @@ management:
     export:
       prometheus:
         enabled: true
+
+clinic.security.downstream-enabled: true

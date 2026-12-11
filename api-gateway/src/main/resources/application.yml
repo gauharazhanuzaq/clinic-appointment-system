@@ -8,11 +8,19 @@ spring:
     gateway:
       server:
         webflux:
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allowedOrigins: ${CORS_ORIGIN:http://localhost:3000}
+                allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+                allowedHeaders: [Authorization, Content-Type, X-Correlation-Id]
+                exposedHeaders: [Location, X-Correlation-Id]
           routes:
             - id: identity-service
               uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/auth/**,/api/users/**,/api/patients/**,/api/doctors/**
+                - Path=/api/auth/**,/api/users/**,/api/patients/**,/api/doctors/**,/api/v1/auth/**,/api/v1/users/**,/api/v1/patients/**,/api/v1/doctors/**
             - id: appointment-service
               uri: ${APPOINTMENT_SERVICE_URL:http://localhost:8082}
               predicates:
@@ -31,7 +39,7 @@ spring:
 
 clinic:
   security:
-    jwt-secret: ${JWT_SECRET:local-dev-secret-change-this-to-at-least-32-characters}
+    jwt-secret: ${JWT_SECRET}
 
 management:
   endpoints:

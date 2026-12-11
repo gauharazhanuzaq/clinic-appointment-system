@@ -16,6 +16,8 @@ x-spring-env: &spring-env
   DB_USER: ${POSTGRES_USER:-clinic}
   DB_PASSWORD: ${POSTGRES_PASSWORD:-clinic}
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env}
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?Copy .env.example to .env}
 
 services:
 
@@ -97,7 +99,8 @@ services:
       - "8080:8080"   # the only port clients should use
     environment:
       <<: *spring-env
-      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-this-to-at-least-32-characters}
+      JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       IDENTITY_SERVICE_URL: http://identity-service:8081
       APPOINTMENT_SERVICE_URL: http://appointment-service:8082
       SCHEDULE_ROOM_SERVICE_URL: http://schedule-room-service:8083
@@ -119,8 +122,12 @@ services:
       - "127.0.0.1:8081:8081"
     environment:
       <<: *spring-env
-      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-this-to-at-least-32-characters}
+      JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env}
       DB_URL: jdbc:postgresql://postgres:5432/identity_db
+      SPRING_PROFILES_ACTIVE: docker
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
     depends_on:
       postgres:
         condition: service_healthy
@@ -168,7 +175,7 @@ services:
       <<: *spring-env
       DB_URL: jdbc:postgresql://postgres:5432/schedule_db
       IDENTITY_SERVICE_URL: http://identity-service:8081
-      DOCTOR_VALIDATION_ENABLED: ${DOCTOR_VALIDATION_ENABLED:-false}
+      DOCTOR_VALIDATION_ENABLED: ${DOCTOR_VALIDATION_ENABLED:-true}
       CLINIC_TIME_ZONE: Asia/Almaty
     depends_on:
       postgres:

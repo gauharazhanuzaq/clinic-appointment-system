@@ -70,7 +70,7 @@ The rule "one appointment, one slot" means step 1 is refused while the old slot 
 
 ## Calls to Identity Service (Мирас)
 
-With `DOCTOR_VALIDATION_ENABLED=true`, creating a schedule calls `GET http://identity-service:8081/internal/doctors/{doctorId}`:
+With `DOCTOR_VALIDATION_ENABLED=true`, creating a schedule calls `GET http://identity-service:8081/internal/doctors/{doctorId}` with `Authorization: Bearer <INTERNAL_API_TOKEN>`:
 - 200: the doctor exists.
 - 404: rejected with 400 `DOCTOR_NOT_FOUND`.
 - Timeout or error: 503 `IDENTITY_UNAVAILABLE`.

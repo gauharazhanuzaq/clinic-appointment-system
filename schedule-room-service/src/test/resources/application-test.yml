@@ -3,3 +3,7 @@ spring:
     url: jdbc:h2:mem:schedule;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     username: sa
     password:
+
+INTERNAL_API_TOKEN: test-only-internal-token-12345678901234567890
+
+JWT_SECRET: test-only-jwt-secret-12345678901234567890

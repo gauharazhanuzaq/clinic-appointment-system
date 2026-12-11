@@ -1,43 +1,47 @@
-# Identity Service — Мирас
+# Identity Service — Мирас / Security Lead
 
-## Implemented scope
-- Patient and doctor registration with server-assigned roles.
-- Email/password login; passwords are stored as BCrypt hashes.
-- Signed JWT access tokens with subject (user id), email, roles, issued-at and expiration claims.
-- User profile lookup and an internal doctor directory endpoint.
-- API Gateway JWT validation, removal of client-supplied identity headers (existing CorrelationIdFilter), and trusted `X-User-Id` / `X-User-Roles` propagation.
-- Role checks and basic resource-owner checks at the gateway.
-- `CurrentUser` helper in `common` for downstream services to enforce resource ownership at the service layer.
+## Run
 
-## Public API
-- `POST /api/patients/register`
-- `POST /api/doctors/register`
-- (Compatibility aliases) `POST /api/auth/register/patient` and `POST /api/auth/register/doctor`
-- `POST /api/auth/login`
-- `GET /api/users/{id}` (self or ADMIN at gateway)
-- `GET /internal/doctors/{id}` (service-to-service; not routed by gateway)
+Copy `.env.example` to `.env`, replace JWT_SECRET and INTERNAL_API_TOKEN with two different random values (at least 32 characters) and set ADMIN_EMAIL / ADMIN_PASSWORD. The values in `.env.example` are local placeholders, NOT production secrets. ADMIN_PASSWORD is at least 12 characters and at most 72 UTF-8 bytes. Never commit `.env`. For a standalone IDE launch export DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, INTERNAL_API_TOKEN (plus optional ADMIN_*). Profiles: dev (default), docker, test. For Docker use `docker compose up -d --build`. Do not reset existing database volumes to apply migrations; Flyway applies V2 automatically. Existing emails differing only by case would require deduplication before V2.
 
-All public API calls go through `http://localhost:8080`. Registration/login are public; protected routes require `Authorization: Bearer <accessToken>`.
+## Public API (via gateway, port 8080)
 
-## Database
-Flyway migration `identity-service/src/main/resources/db/migration/V1__create_identity_tables.sql` creates `users`. JPA uses `ddl-auto: validate`.
+| Method | Path | Authorization | Status |
+|---|---|---|---|
+| POST | /api/v1/auth/register/patient | public | 201 + Location |
+| POST | /api/v1/auth/register/doctor | public | 201 + Location |
+| POST | /api/v1/auth/login | public | 200 |
+| GET | /api/v1/users/{id} | self or ADMIN | 200 |
+| GET | /api/v1/users?role=PATIENT&active=true&q=ali&page=0&size=20 | ADMIN | 200 |
+| GET | /api/v1/users/{id}/logins?page=0&size=20 | self or ADMIN | 200 |
 
-## Configuration
-`JWT_SECRET` must be at least 32 UTF-8 bytes and must be identical in Identity Service and API Gateway. `JWT_ACCESS_TOKEN_MINUTES` controls token lifetime.
+Legacy unversioned Identity routes remain compatible, including `/api/patients/register` and `/api/doctors/register`. Search is case-insensitive (email, first or last name), optional role/active filters, page starts at zero, size 1–100. Response contains content, page, size, totalElements and totalPages. No password hashes are serialized. Login history is added on successful password login only, not registration.
 
-## Important integration note
-The gateway performs edge authentication/role checks and injects trusted identity headers. This is not a substitute for checking ownership inside each business service. Appointment/notification/schedule controllers must call `CurrentUser.from(request)` and enforce ownership against the actual resource owner before returning or changing a resource. Internal endpoints remain outside the public gateway routes.
+`ADMIN` is provisioned idempotently on startup from ADMIN_EMAIL / ADMIN_PASSWORD using BCrypt. No public registration can create ADMIN, and an existing non-admin account is never promoted automatically. Changing the env password does not rotate an existing administrator password. Public doctor registration is retained from the original contract; production credential verification would need a separate approval workflow.
 
-## Downstream ownership integration
+## Internal API (not routed by gateway)
 
-Business services receive the gateway-verified `X-User-Id` and `X-User-Roles` headers. They must check the actual database resource owner (not assume a URL resource id is a user id). Example in a servlet controller/service:
+GET /internal/doctors/{id} and GET /internal/patients/{id} accept `Authorization: Bearer <INTERNAL_API_TOKEN>` and return only id, role and active for active accounts with the required role. Missing/wrong credentials fail; a valid user JWT does not grant internal access. The internal credential is distinct from the HS256 signing key. Appointment IdentityClient and Schedule DoctorDirectory send this credential; Appointment patient validation no longer calls `/api/users/{id}`. Appointment ScheduleClient sends the credential to internal slot endpoints. The shared credential is scoped to this demo network; a production system should use separate per-service credentials and TLS.
 
-```java
-CurrentUser actor = CurrentUser.from(request);
-Appointment appointment = appointmentService.get(id);
-actor.requireSelfOrAnyRole(appointment.getPatientId(), "DOCTOR", "ADMIN");
+## JWT / security
+
+Access tokens use HS256, numeric subject, email, one of PATIENT/DOCTOR/ADMIN, expiry. Identity verifies JWT with a stateless Spring Security chain and method-level `@PreAuthorize`. Gateway verifies signature and expiry, rejects missing token for business API, strips forged identity headers, forwards the Authorization header, and supports versioned identity routes. A shared servlet filter in common independently validates JWT in Appointment, Schedule and Notification, and reconstructs trusted identity headers; it authenticates internal calls separately. Appointment keeps existing resource ownership rules; Schedule controller checks actual doctor owner. Gateway CORS and Identity CORS use one configurable origin. User access tokens remain valid until their configured TTL; there is no revocation/refresh mechanism in this mandatory implementation.
+
+## Persistence and tests
+
+- `UserAccount` 1:N `LoginRecord` (`login_records.user_id` FK), indexed login history, optimistic version on users. V1 unchanged; V2 adds version, case-insensitive unique email index, and login history table. Admin bootstrap intentionally uses env rather than a hard-coded password/seed SQL.
+- Unit tests: domain invariants, BCrypt invocation, duplicate email, login and lookup; JWT expiry/wrong signing key.
+- `@WebMvcTest`: register/validation, 401, 403, self, ADMIN search, internal service token.
+- Testcontainers: PostgreSQL with Flyway, real registration/login/history/search and admin provisioning.
+
+```bash
+mvn -pl identity-service -am test
+mvn -pl identity-service -am verify
+mvn verify
 ```
 
-Use `actor.hasRole("DOCTOR")` / `actor.hasRole("ADMIN")` for role-only operations. The shared helper is in `common/src/main/java/kz/clinic/common/security/CurrentUser.java`. The gateway strips any client-provided identity headers before it adds claims from the verified JWT.
+Docker must be running for the PostgreSQL integration test. `http/identity.http` has a manual gateway scenario. Health readiness includes db, metrics at `/actuator/prometheus` (`clinic_identity_logins_success_total`), structured identity logs and a common correlation-id filter. Prometheus server/scrape configuration and aggregated gateway Swagger are still team/platform deliverables.
 
-`ADMIN` is a supported role but cannot be self-assigned through public registration. Provision administrator accounts through a controlled database/administrative process.
+## Verification limits
+
+This patch was prepared against the supplied source tree; no Maven build, Docker run or actual HTTP response was executed in the editing environment. Original parent POM uses Spring Boot 4.2.0 / Spring Cloud 2026.0.0, whereas the course requires Spring Boot 3.x. A coordinated team migration is necessary if the instructor requires 3.x; do not change the parent version alone. Appointment had a missing package declaration and commented-out datasource/Kafka settings; these were corrected to unblock the integration. Other team infrastructure issues remain (e.g. no Prometheus service). See `IDENTITY_REQUIREMENTS_AUDIT.md` for the checklist. No Git commits or tags were fabricated. Review and understand the changes before committing them, as the course requires authorship and live defence.

@@ -7,11 +7,12 @@ Microservices system for clinic appointments. Team, roles and the domain are in 
 Requirements: Docker (with Compose). Java 21 and Maven 3.9 are only needed for building outside Docker.
 
 ```bash
+cp .env.example .env           # edit local credentials before starting
 docker compose up -d --build   # first run takes a few minutes
 docker compose ps              # wait until everything is "healthy"
 ```
 
-API entry point: http://localhost:8080. For example, `GET http://localhost:8080/api/rooms`.
+API entry point: http://localhost:8080. See `http/identity.http` for login and authenticated requests.
 
 ## Docs
 

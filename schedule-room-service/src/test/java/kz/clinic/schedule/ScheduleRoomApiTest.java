@@ -55,6 +55,8 @@ class ScheduleRoomApiTest {
 
     @Autowired
     MockMvc mvc;
+    private String auth(){return "Bearer "+new kz.clinic.common.security.JwtTokens("test-only-jwt-secret-12345678901234567890").issue(1,"admin@example.org","ADMIN",60);}
+    private static final String INTERNAL="Bearer test-only-internal-token-12345678901234567890";
     @Autowired
     TimeSlotRepository slotRepo;
 
@@ -77,14 +79,14 @@ class ScheduleRoomApiTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.totalSlots").value(4)));
 
-        String slots = mvc.perform(get("/api/slots").param("doctorId", "" + doctorId).param("from", DAY)
+        String slots = mvc.perform(get("/api/slots").header("Authorization",auth()).param("doctorId", "" + doctorId).param("from", DAY)
                         .param("status", "AVAILABLE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(4))
                 .andReturn().getResponse().getContentAsString();
         long slotId = ((Number) JsonPath.read(slots, "$[0].id")).longValue();
 
-        mvc.perform(get("/api/slots/{id}/availability", slotId))
+        mvc.perform(get("/api/slots/{id}/availability", slotId).header("Authorization",auth()))
                 .andExpect(jsonPath("$.available").value(true));
 
         // reserve, then retry with the same appointment -> still 200 (idempotent)
@@ -98,15 +100,15 @@ class ScheduleRoomApiTest {
         reserve(secondSlot, 501).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("APPOINTMENT_ALREADY_HAS_SLOT"));
 
-        mvc.perform(get("/api/slots/{id}/availability", slotId))
+        mvc.perform(get("/api/slots/{id}/availability", slotId).header("Authorization",auth()))
                 .andExpect(jsonPath("$.available").value(false))
                 .andExpect(jsonPath("$.reason").value("RESERVED"));
 
         // schedule with a reservation cannot be deleted
-        mvc.perform(delete("/api/schedules/{id}", scheduleId)).andExpect(status().isConflict())
+        mvc.perform(delete("/api/schedules/{id}", scheduleId).header("Authorization",auth())).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("SCHEDULE_HAS_RESERVATIONS"));
         // room with upcoming schedule cannot be deactivated
-        mvc.perform(delete("/api/rooms/{id}", roomId)).andExpect(status().isConflict());
+        mvc.perform(delete("/api/rooms/{id}", roomId).header("Authorization",auth())).andExpect(status().isConflict());
 
         // release by a stranger -> 409; by owner -> 200; again -> 200 (idempotent compensation)
         release(slotId, 999).andExpect(status().isConflict())
@@ -114,10 +116,10 @@ class ScheduleRoomApiTest {
         release(slotId, 501).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"));
         release(slotId, 501).andExpect(status().isOk());
 
-        mvc.perform(delete("/api/schedules/{id}", scheduleId)).andExpect(status().isNoContent());
-        mvc.perform(get("/api/slots/{id}", slotId)).andExpect(status().isNotFound())
+        mvc.perform(delete("/api/schedules/{id}", scheduleId).header("Authorization",auth())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/slots/{id}", slotId).header("Authorization",auth())).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("SLOT_NOT_FOUND"));
-        mvc.perform(delete("/api/rooms/{id}", roomId)).andExpect(status().isOk())
+        mvc.perform(delete("/api/rooms/{id}", roomId).header("Authorization",auth())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
     }
 
@@ -183,7 +185,7 @@ class ScheduleRoomApiTest {
 
     @Test
     void unknownPathReturnsUnifiedErrorBody() throws Exception {
-        mvc.perform(get("/api/nope")).andExpect(status().isNotFound())
+        mvc.perform(get("/api/nope").header("Authorization",auth())).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
 
@@ -204,7 +206,7 @@ class ScheduleRoomApiTest {
     }
 
     private ResultActions postJson(String url, String body) throws Exception {
-        return mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post(url).header("Authorization",url.startsWith("/internal/")?INTERNAL:auth()).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private static long id(ResultActions r) throws Exception {

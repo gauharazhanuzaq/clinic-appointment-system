@@ -1,0 +1,52 @@
+# Run after cp .env.example .env and docker compose up -d --build.
+# Replace the local placeholders in this file/your private HTTP environment with your own admin credentials.
+@base = http://localhost:8080
+@adminEmail = admin@example.invalid
+@adminPassword = replace-with-a-local-demo-admin-password
+@patientEmail = patient-demo@example.org
+@patientPassword = demo-patient-password
+
+### Register a patient (201 + Location; use a fresh email per run)
+POST {{base}}/api/v1/auth/register/patient
+Content-Type: application/json
+
+{"email":"{{patientEmail}}","password":"{{patientPassword}}","firstName":"Demo","lastName":"Patient"}
+
+### Login patient (200)
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{patientEmail}}","password":"{{patientPassword}}"}
+
+> {% client.global.set("patientToken", response.body.accessToken); client.global.set("patientId", response.body.user.id); %}
+
+### Missing token (401)
+GET {{base}}/api/v1/users/{{patientId}}
+
+### Own profile (200)
+GET {{base}}/api/v1/users/{{patientId}}
+Authorization: Bearer {{patientToken}}
+
+### Wrong role (403)
+GET {{base}}/api/v1/users?page=0&size=10
+Authorization: Bearer {{patientToken}}
+
+### Login history (200)
+GET {{base}}/api/v1/users/{{patientId}}/logins?page=0&size=10
+Authorization: Bearer {{patientToken}}
+
+### Login ADMIN (200)
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{adminEmail}}","password":"{{adminPassword}}"}
+
+> {% client.global.set("adminToken", response.body.accessToken); %}
+
+### Filtered and paged search (200)
+GET {{base}}/api/v1/users?role=PATIENT&active=true&q=demo&page=0&size=5
+Authorization: Bearer {{adminToken}}
+
+### Internal routes not exposed by gateway (404)
+GET {{base}}/internal/patients/{{patientId}}
+Authorization: Bearer {{adminToken}}

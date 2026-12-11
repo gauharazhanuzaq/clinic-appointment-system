@@ -8,6 +8,12 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.OneToMany;
+import kz.clinic.appointment.event.OutboxEvent;
+import kz.clinic.common.error.ConflictException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import jakarta.persistence.Version;
 
 import java.time.LocalDateTime;
@@ -19,6 +25,9 @@ public class Appointment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @OneToMany(mappedBy = "appointment", fetch = jakarta.persistence.FetchType.LAZY)
+    private List<OutboxEvent> events = new ArrayList<>();
 
     @Column(name = "patient_id", nullable = false)
     private Long patientId;
@@ -78,33 +87,59 @@ public class Appointment {
         return a;
     }
 
-    // ---- state transitions (callers check preconditions and throw business errors) ----
+    // ---- state transitions: the aggregate enforces its own business invariants ----
 
     public void markPending(LocalDateTime now) {
+        requireStatus(AppointmentStatus.RESERVING, "marked as pending");
         changeStatus(AppointmentStatus.PENDING, now);
     }
 
-    public void confirm(LocalDateTime now) {
+    /** Returns false when already confirmed, making the operation idempotent. */
+    public boolean confirm(LocalDateTime now) {
+        if (status == AppointmentStatus.CONFIRMED) {
+            return false;
+        }
+        requireStatus(AppointmentStatus.PENDING, "confirmed");
+        requireNotStarted(now);
         changeStatus(AppointmentStatus.CONFIRMED, now);
+        return true;
     }
 
-    public void complete(LocalDateTime now) {
+    /** Returns false when already completed, making the operation idempotent. */
+    public boolean complete(LocalDateTime now) {
+        if (status == AppointmentStatus.COMPLETED) {
+            return false;
+        }
+        requireStatus(AppointmentStatus.CONFIRMED, "completed");
+        if (appointmentDate.isAfter(now)) {
+            throw new ConflictException("APPOINTMENT_NOT_STARTED", "The appointment has not started yet");
+        }
         changeStatus(AppointmentStatus.COMPLETED, now);
+        return true;
     }
 
     /** The booking could not be finished. {@code releasePending}: the slot may still be held and must be released later. */
     public void fail(boolean releasePending, LocalDateTime now) {
+        requireStatus(AppointmentStatus.RESERVING, "failed");
         this.slotReleasePending = releasePending;
         changeStatus(AppointmentStatus.FAILED, now);
     }
 
     public void cancel(String reason, boolean releasePending, LocalDateTime now) {
+        requireModifiable("cancelled");
+        requireNotStarted(now);
         this.cancellationReason = reason;
         this.slotReleasePending = releasePending;
         changeStatus(AppointmentStatus.CANCELLED, now);
     }
 
+    public void validateCanBeRescheduled(LocalDateTime now) {
+        requireModifiable("rescheduled");
+        requireNotStarted(now);
+    }
+
     public void moveTo(Long newSlotId, LocalDateTime newDate, LocalDateTime now) {
+        validateCanBeRescheduled(now);
         this.slotId = newSlotId;
         this.appointmentDate = newDate;
         this.reminderRequested = false;   // the old reminder referred to the old time
@@ -112,9 +147,41 @@ public class Appointment {
         this.updatedAt = now;
     }
 
+    public boolean canRequestReminder() {
+        return status == AppointmentStatus.CONFIRMED && !reminderRequested;
+    }
+
     public void markReminderRequested(LocalDateTime now) {
+        if (!canRequestReminder()) {
+            throw new ConflictException("REMINDER_NOT_ALLOWED",
+                    "A reminder can only be requested once for a confirmed appointment");
+        }
         this.reminderRequested = true;
         this.updatedAt = now;
+    }
+
+    private void requireStatus(AppointmentStatus expected, String action) {
+        if (status != expected) {
+            throw new ConflictException("INVALID_STATUS_TRANSITION",
+                    "An appointment in status " + status + " cannot be " + action);
+        }
+    }
+
+    private void requireModifiable(String action) {
+        if (!status.isModifiable()) {
+            throw new ConflictException("INVALID_STATUS_TRANSITION",
+                    "An appointment in status " + status + " cannot be " + action);
+        }
+    }
+
+    private void requireNotStarted(LocalDateTime now) {
+        if (!appointmentDate.isAfter(now)) {
+            throw new ConflictException("APPOINTMENT_ALREADY_STARTED", "The appointment has already started");
+        }
+    }
+
+    public List<OutboxEvent> getEvents() {
+        return Collections.unmodifiableList(events);
     }
 
     private void changeStatus(AppointmentStatus newStatus, LocalDateTime now) {

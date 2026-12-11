@@ -8,6 +8,10 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import kz.clinic.appointment.domain.Appointment;
 
 import java.time.LocalDateTime;
 
@@ -24,6 +28,10 @@ public class OutboxEvent {
 
     @Column(name = "aggregate_id", nullable = false, updatable = false)
     private Long aggregateId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "aggregate_id", insertable = false, updatable = false)
+    private Appointment appointment;
 
     @Column(name = "event_type", nullable = false, updatable = false, length = 50)
     private String eventType;
@@ -99,6 +107,10 @@ public class OutboxEvent {
 
     public String getEventId() {
         return eventId;
+    }
+
+    public Appointment getAppointment() {
+        return appointment;
     }
 
     public Long getAggregateId() {

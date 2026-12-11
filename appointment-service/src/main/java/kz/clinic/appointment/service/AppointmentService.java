@@ -150,12 +150,9 @@ public class AppointmentService {
         requireDoctorOrAdmin(actor, load(id));
         return inTx(() -> {
             Appointment a = load(id);
-            if (a.getStatus() == AppointmentStatus.CONFIRMED) {
+            if (!a.confirm(now())) {
                 return a;   // idempotent: no second event
             }
-            requireStatus(a, AppointmentStatus.PENDING, "confirmed");
-            requireNotStarted(a);
-            a.confirm(now());
             repo.save(a);
             outbox.enqueue(a, EventTypes.APPOINTMENT_CONFIRMED, null, null);
             return a;
@@ -166,14 +163,9 @@ public class AppointmentService {
         requireDoctorOrAdmin(actor, load(id));
         return inTx(() -> {
             Appointment a = load(id);
-            if (a.getStatus() == AppointmentStatus.COMPLETED) {
+            if (!a.complete(now())) {
                 return a;
             }
-            requireStatus(a, AppointmentStatus.CONFIRMED, "completed");
-            if (a.getAppointmentDate().isAfter(now())) {
-                throw new ConflictException("APPOINTMENT_NOT_STARTED", "The appointment has not started yet");
-            }
-            a.complete(now());
             return repo.save(a);   // no event in the contract for COMPLETED
         });
     }
@@ -187,8 +179,6 @@ public class AppointmentService {
         return withLease(id, () -> {
             Appointment cancelled = inTx(() -> {
                 Appointment a = load(id);
-                requireModifiable(a, "cancelled");
-                requireNotStarted(a);
                 a.cancel(reason, true, now());
                 repo.save(a);
                 outbox.enqueue(a, EventTypes.APPOINTMENT_CANCELLED, reason, null);
@@ -217,8 +207,7 @@ public class AppointmentService {
 
     private Appointment doReschedule(Long id, Long newSlotId) {
         Appointment a = load(id);
-        requireModifiable(a, "rescheduled");
-        requireNotStarted(a);
+        a.validateCanBeRescheduled(now());
         if (newSlotId.equals(a.getSlotId())) {
             throw new BadRequestException("SAME_SLOT", "The appointment already uses this slot");
         }
@@ -377,7 +366,7 @@ public class AppointmentService {
             try {
                 boolean done = inTx(() -> {
                     Appointment a = load(due.getId());
-                    if (a.getStatus() != AppointmentStatus.CONFIRMED || a.isReminderRequested()) {
+                    if (!a.canRequestReminder()) {
                         return false;
                     }
                     a.markReminderRequested(now());
@@ -440,26 +429,6 @@ public class AppointmentService {
         }
         String code = "SLOT_IN_PAST".equals(slot.reason()) ? "SLOT_IN_PAST" : "SLOT_NOT_AVAILABLE";
         throw new ConflictException(code, "The slot " + slot.slotId() + " cannot be booked (" + slot.reason() + ")");
-    }
-
-    private void requireStatus(Appointment a, AppointmentStatus expected, String action) {
-        if (a.getStatus() != expected) {
-            throw new ConflictException("INVALID_STATUS_TRANSITION",
-                    "An appointment in status " + a.getStatus() + " cannot be " + action);
-        }
-    }
-
-    private void requireModifiable(Appointment a, String action) {
-        if (!a.getStatus().isModifiable()) {
-            throw new ConflictException("INVALID_STATUS_TRANSITION",
-                    "An appointment in status " + a.getStatus() + " cannot be " + action);
-        }
-    }
-
-    private void requireNotStarted(Appointment a) {
-        if (!a.getAppointmentDate().isAfter(now())) {
-            throw new ConflictException("APPOINTMENT_ALREADY_STARTED", "The appointment has already started");
-        }
     }
 
     private Appointment load(Long id) {

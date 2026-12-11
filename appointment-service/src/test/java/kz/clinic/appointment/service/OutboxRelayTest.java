@@ -1,5 +1,6 @@
 package kz.clinic.appointment.service;
 
+import kz.clinic.appointment.PostgresKafkaIntegrationTest;
 import kz.clinic.appointment.client.IdentityClient;
 import kz.clinic.appointment.client.ScheduleClient;
 import kz.clinic.appointment.domain.Appointment;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,8 +36,9 @@ import static org.mockito.Mockito.when;
 
 /** application-test.yml sets clinic.outbox.max-attempts=2. */
 @SpringBootTest
+@ImportTestcontainers(PostgresKafkaIntegrationTest.Containers.class)
 @ActiveProfiles("test")
-class OutboxRelayTest {
+class OutboxRelayTest extends kz.clinic.appointment.PostgresKafkaIntegrationTest {
 
     private static final String TOPIC = "appointment-events";
 

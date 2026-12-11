@@ -1,12 +1,7 @@
 spring:
-  datasource:
-    url: jdbc:h2:mem:appointment;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
-    username: sa
-    password:
   kafka:
-    bootstrap-servers: localhost:1
     admin:
-      auto-create: false
+      auto-create: true
 
 clinic:
   jobs:

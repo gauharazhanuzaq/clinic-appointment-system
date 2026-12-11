@@ -30,7 +30,8 @@ public class ScheduleController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ScheduleResponse create(@Valid @RequestBody CreateScheduleRequest req) {
+    public ScheduleResponse create(@Valid @RequestBody CreateScheduleRequest req, jakarta.servlet.http.HttpServletRequest request) {
+        kz.clinic.common.security.CurrentUser.from(request).requireSelfOrAnyRole(req.doctorId(), "ADMIN");
         return service.create(req);
     }
 
@@ -39,18 +40,23 @@ public class ScheduleController {
             @RequestParam(required = false) Long doctorId,
             @RequestParam(required = false) Long roomId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to, jakarta.servlet.http.HttpServletRequest request) {
+        var actor=kz.clinic.common.security.CurrentUser.from(request);
+        if(!actor.hasRole("ADMIN")) {if(doctorId!=null) actor.requireSelfOrAnyRole(doctorId,"ADMIN"); doctorId=actor.id();}
         return service.search(doctorId, roomId, from, to);
     }
 
     @GetMapping("/{id}")
-    public ScheduleResponse get(@PathVariable Long id) {
-        return service.get(id);
+    public ScheduleResponse get(@PathVariable Long id, jakarta.servlet.http.HttpServletRequest request) {
+        var result=service.get(id);
+        kz.clinic.common.security.CurrentUser.from(request).requireSelfOrAnyRole(result.doctorId(),"ADMIN");
+        return result;
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
+    public void delete(@PathVariable Long id, jakarta.servlet.http.HttpServletRequest request) {
+        kz.clinic.common.security.CurrentUser.from(request).requireSelfOrAnyRole(service.get(id).doctorId(),"ADMIN");
         service.delete(id);
     }
 }

@@ -9,4 +9,5 @@ import org.springframework.context.annotation.Import;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @Import(GlobalExceptionHandler.class)
 public class CommonWebAutoConfiguration {
+    @org.springframework.context.annotation.Bean CorrelationLoggingFilter correlationLoggingFilter(){return new CorrelationLoggingFilter();}
 }

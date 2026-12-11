@@ -3,7 +3,6 @@ package kz.clinic.gateway.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -28,21 +27,25 @@ public class JwtAuthenticationFilter implements WebFilter {
     private final SecretKey key;
     public JwtAuthenticationFilter(@Value("${clinic.security.jwt-secret}") String secret){
         if(secret.getBytes(StandardCharsets.UTF_8).length<32) throw new IllegalArgumentException("JWT_SECRET must contain at least 32 bytes");
-        this.key=Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.key=new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
     @Override public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain){
         String path=exchange.getRequest().getURI().getPath();
         if(!path.startsWith("/api/")) return chain.filter(exchange);
         String method=exchange.getRequest().getMethod().name();
+        if(path.startsWith("/api/v1/")) path="/api/"+path.substring("/api/v1/".length());
+        if(method.equals("OPTIONS")) return chain.filter(exchange);
         if(isPublic(path,method)) return chain.filter(exchange);
         String header=exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if(header==null || !header.startsWith("Bearer ")) return reject(exchange,HttpStatus.UNAUTHORIZED,"AUTHENTICATION_REQUIRED","Bearer token is required");
         try {
-            Claims claims=Jwts.parser().verifyWith(key).build().parseSignedClaims(header.substring(7)).getPayload();
+            var token=Jwts.parser().verifyWith(key).build().parseSignedClaims(header.substring(7));
+            Claims claims=token.getPayload();
+            if (!"HS256".equals(token.getHeader().getAlgorithm()) || claims.getExpiration()==null) throw new IllegalArgumentException("Invalid token");
             String userId=claims.getSubject();
             Object raw=claims.get("roles");
             List<?> roles=raw instanceof List<?> list?list:List.of();
-            if(userId==null || userId.isBlank() || roles.isEmpty()) return reject(exchange,HttpStatus.UNAUTHORIZED,"INVALID_TOKEN","Token does not contain identity claims");
+            if(userId==null || Long.parseLong(userId)<=0 || roles.size()!=1 || !Set.of("PATIENT","DOCTOR","ADMIN").contains(roles.getFirst())) return reject(exchange,HttpStatus.UNAUTHORIZED,"INVALID_TOKEN","Token does not contain identity claims");
             List<String> roleNames=roles.stream().map(String::valueOf).toList();
             String denied=authorize(path,method,userId,roleNames);
             if(denied!=null) return reject(exchange,HttpStatus.FORBIDDEN,"ACCESS_DENIED",denied);
@@ -53,11 +56,11 @@ public class JwtAuthenticationFilter implements WebFilter {
         }
     }
     private boolean isPublic(String path,String method){
-        return (method.equals("POST") && (path.equals("/api/auth/login") || path.equals("/api/auth/register/patient") || path.equals("/api/auth/register/doctor") || path.equals("/api/patients/register") || path.equals("/api/doctors/register")))
-                || (path.startsWith("/api/slots") && method.equals("GET"));
+        return (method.equals("POST") && (path.equals("/api/auth/login") || path.equals("/api/auth/register/patient") || path.equals("/api/auth/register/doctor") || path.equals("/api/patients/register") || path.equals("/api/doctors/register")));
     }
     private String authorize(String path,String method,String userId,List<String> roles){
         Set<String> r=Set.copyOf(roles);
+        if(path.equals("/api/users") && !r.contains("ADMIN")) return "Only administrators can list users";
         if(path.startsWith("/api/users/")) {
             String target=path.substring("/api/users/".length()).split("/")[0];
             if(!r.contains("ADMIN") && !userId.equals(target)) return "Users can access only their own profile";
@@ -80,7 +83,9 @@ public class JwtAuthenticationFilter implements WebFilter {
     }
     private Mono<Void> reject(ServerWebExchange exchange,HttpStatus status,String code,String message){
         exchange.getResponse().setStatusCode(status); exchange.getResponse().getHeaders().add("Content-Type","application/json");
-        byte[] body=("{\"status\":"+status.value()+",\"error\":\""+code+"\",\"message\":\""+message+"\"}").getBytes(StandardCharsets.UTF_8);
+        String path=exchange.getRequest().getURI().getRawPath().replace("\\", "\\\\").replace("\"", "\\\"");
+        byte[] body=("{\"timestamp\":\""+java.time.Instant.now()+"\",\"status\":"+status.value()+",\"error\":\""+code+"\",\"message\":\""+message+"\",\"path\":\""+path+"\",\"details\":[]}").getBytes(StandardCharsets.UTF_8);
+        if(status==HttpStatus.UNAUTHORIZED) exchange.getResponse().getHeaders().set("WWW-Authenticate","Bearer");
         return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(body)));
     }
 }

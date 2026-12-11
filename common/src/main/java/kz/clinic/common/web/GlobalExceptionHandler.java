@@ -66,7 +66,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiError> handleUnreadable(Exception ex, HttpServletRequest req) {
-        return build(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Malformed request: " + ex.getMessage(), req, List.of());
+        return build(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Malformed request", req, List.of());
     }
 
     /**

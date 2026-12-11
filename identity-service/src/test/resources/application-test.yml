@@ -1,0 +1,10 @@
+spring:
+  config:
+    activate:
+      on-profile: test
+clinic:
+  security:
+    jwt-secret: test-only-jwt-secret-12345678901234567890
+    internal-token: test-only-internal-token-12345678901234567890
+    admin-email: ''
+    admin-password: ''

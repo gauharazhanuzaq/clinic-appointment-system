@@ -1,17 +1,16 @@
-
 package kz.clinic.notification.consumer;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
-import kz.clinic.notification.entity.Notification;
-import kz.clinic.notification.event.AppointmentCreatedEvent;
+import kz.clinic.common.event.AppointmentEvent;
+import kz.clinic.common.event.EventTypes;
 import kz.clinic.notification.metrics.NotificationMetrics;
-import kz.clinic.notification.repository.NotificationRepository;
+import kz.clinic.notification.service.InvalidEventException;
+import kz.clinic.notification.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class AppointmentEventConsumer {
@@ -19,95 +18,50 @@ public class AppointmentEventConsumer {
     private static final Logger log = LoggerFactory.getLogger(AppointmentEventConsumer.class);
 
     private final JsonMapper jsonMapper;
-    private final NotificationRepository notificationRepository;
+    private final NotificationService service;
     private final NotificationMetrics metrics;
 
-    public AppointmentEventConsumer(
-            JsonMapper jsonMapper,
-            NotificationRepository notificationRepository,
-            NotificationMetrics metrics) {
+    public AppointmentEventConsumer(JsonMapper jsonMapper, NotificationService service, NotificationMetrics metrics) {
         this.jsonMapper = jsonMapper;
-        this.notificationRepository = notificationRepository;
+        this.service = service;
         this.metrics = metrics;
     }
 
-    @KafkaListener(topics = "appointment-events", groupId = "notification-service")
-    @Transactional
+    @KafkaListener(topics = EventTypes.APPOINTMENT_EVENTS_TOPIC, groupId = "notification-service")
     public void consume(String message) {
-
         metrics.incrementReceived();
-
         log.info("Received appointment event: {}", message);
 
-        AppointmentCreatedEvent event;
-
+        AppointmentEvent event = parse(message);
         try {
-            event = jsonMapper.readValue(
-                    message,
-                    AppointmentCreatedEvent.class);
-        } catch (JacksonException exception) {
+            service.handle(event);
+        } catch (InvalidEventException e) {
             metrics.incrementInvalid();
-            log.warn("Invalid appointment event JSON", exception);
-            return;
-        }
-
-        if (!isValid(event)) {
-            metrics.incrementInvalid();
-
-            String eventId = event == null ? null : event.eventId();
-
-            log.warn("Invalid appointment event. Event ID: {}", eventId);
-            return;
-        }
-
-        if (!"AppointmentCreated".equals(event.eventType())) {
-            metrics.incrementUnsupported();
-            log.warn("Unsupported event type: {}", event.eventType());
-            return;
-        }
-
-        try {
-            if (notificationRepository.existsByEventId(event.eventId())) {
-                metrics.incrementDuplicates();
-                log.info("Duplicate event ignored. Event ID: {}", event.eventId());
-                return;
-            }
-
-            Notification notification = new Notification(
-                    event.eventId(),
-                    event.appointmentId(),
-                    event.patientId(),
-                    event.doctorId(),
-                    event.eventType(),
-                    event.appointmentDate());
-
-            notificationRepository.save(notification);
-
-            metrics.incrementProcessed();
-
-            log.info(
-                    "Notification record created successfully. Event ID: {}",
-                    event.eventId());
-
-        } catch (RuntimeException exception) {
+            log.warn("Invalid appointment event: {}", e.getMessage());
+            throw e;
+        } catch (RuntimeException e) {
             metrics.incrementFailed();
-            log.error(
-                    "Failed to process appointment event. Event ID: {}",
-                    event.eventId(),
-                    exception);
-            throw exception;
+            log.error("Failed to process appointment event {}", event.eventId(), e);
+            throw e;
         }
     }
 
-    private boolean isValid(AppointmentCreatedEvent event) {
-        return event != null
-                && event.eventId() != null
-                && !event.eventId().isBlank()
-                && event.eventType() != null
-                && event.appointmentId() != null
-                && event.patientId() != null
-                && event.doctorId() != null
-                && event.appointmentDate() != null
-                && event.occurredAt() != null;
+    private AppointmentEvent parse(String message) {
+        if (message == null || message.isBlank()) {
+            metrics.incrementInvalid();
+            throw new InvalidEventException("Empty message");
+        }
+        try {
+            AppointmentEvent event = jsonMapper.readValue(message, AppointmentEvent.class);
+            if (event == null) {
+                metrics.incrementInvalid();
+                throw new InvalidEventException("Message is not an event");
+            }
+            return event;
+        } catch (JacksonException e) {
+            metrics.incrementInvalid();
+            log.warn("Malformed appointment event JSON: {}", e.getMessage());
+            throw new InvalidEventException("Malformed JSON", e);
+        }
     }
 }

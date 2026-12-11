@@ -1,145 +1,95 @@
-
 package kz.clinic.notification.consumer;
 
-import tools.jackson.databind.json.JsonMapper;
-import kz.clinic.notification.entity.Notification;
-import kz.clinic.notification.metrics.NotificationMetrics;
-import kz.clinic.notification.repository.NotificationRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import kz.clinic.common.event.AppointmentEvent;
+import kz.clinic.notification.TestEvents;
+import kz.clinic.notification.metrics.NotificationMetrics;
+import kz.clinic.notification.service.InvalidEventException;
+import kz.clinic.notification.service.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.json.JsonMapper;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+/** The consumer only parses and delegates; errors must reach the Kafka error handler (retry / dead letter). */
 class AppointmentEventConsumerTest {
 
-    private NotificationRepository notificationRepository;
-    private AppointmentEventConsumer consumer;
+    private NotificationService service;
     private SimpleMeterRegistry registry;
+    private AppointmentEventConsumer consumer;
 
     @BeforeEach
     void setUp() {
-        notificationRepository = mock(NotificationRepository.class);
+        service = mock(NotificationService.class);
         registry = new SimpleMeterRegistry();
-
-        NotificationMetrics metrics = new NotificationMetrics(registry);
-
-        consumer = new AppointmentEventConsumer(
-                JsonMapper.builder().build(),
-                notificationRepository,
-                metrics
-        );
+        consumer = new AppointmentEventConsumer(JsonMapper.builder().build(), service, new NotificationMetrics(registry));
     }
 
     @Test
-    void shouldSaveNotificationWhenAppointmentCreated() {
-        String message = """
-                {
-                  "eventId": "evt-001",
-                  "eventType": "AppointmentCreated",
-                  "occurredAt": "2026-12-10T09:00:00",
-                  "appointmentId": 101,
-                  "patientId": 201,
-                  "doctorId": 301,
-                  "appointmentDate": "2026-12-15T10:00:00"
-                }
-                """;
+    void validMessageIsParsedAndHandled() {
+        consumer.consume(TestEvents.json("evt-001", "AppointmentCreated", 101, 201, 301, null));
 
-        when(notificationRepository.existsByEventId("evt-001"))
-                .thenReturn(false);
-
-        consumer.consume(message);
-
-        verify(notificationRepository).save(any(Notification.class));
-
-        assertEquals(1.0, registry.counter("notification.events.received").count());
-        assertEquals(1.0, registry.counter("notification.events.processed").count());
+        ArgumentCaptor<AppointmentEvent> captor = ArgumentCaptor.forClass(AppointmentEvent.class);
+        verify(service).handle(captor.capture());
+        assertThat(captor.getValue().eventId()).isEqualTo("evt-001");
+        assertThat(captor.getValue().patientId()).isEqualTo(201L);
+        assertThat(captor.getValue().appointmentDate()).isEqualTo(TestEvents.APPOINTMENT_DATE);
+        assertThat(registry.counter("notification.events.received").count()).isEqualTo(1.0);
     }
 
     @Test
-    void shouldIgnoreDuplicateEvent() {
-        String message = """
-                {
-                  "eventId": "evt-001",
-                  "eventType": "AppointmentCreated",
-                  "occurredAt": "2026-12-10T09:00:00",
-                  "appointmentId": 101,
-                  "patientId": 201,
-                  "doctorId": 301,
-                  "appointmentDate": "2026-12-15T10:00:00"
-                }
-                """;
+    void optionalFieldsOfTheContractAreRead() {
+        consumer.consume(TestEvents.json("evt-002", "AppointmentCancelled", 101, 201, 301,
+                "\"cancellationReason\":\"Doctor is ill\""));
 
-        when(notificationRepository.existsByEventId("evt-001"))
-                .thenReturn(true);
-
-        consumer.consume(message);
-
-        verify(notificationRepository, never()).save(any(Notification.class));
-
-        assertEquals(1.0, registry.counter("notification.events.received").count());
-        assertEquals(1.0, registry.counter("notification.events.duplicates").count());
-        assertEquals(0.0, registry.counter("notification.events.processed").count());
+        ArgumentCaptor<AppointmentEvent> captor = ArgumentCaptor.forClass(AppointmentEvent.class);
+        verify(service).handle(captor.capture());
+        assertThat(captor.getValue().cancellationReason()).isEqualTo("Doctor is ill");
     }
 
     @Test
-    void shouldNotSaveInvalidJson() {
-        consumer.consume("{ invalid json }");
+    void malformedJsonIsRejectedAsInvalidSoItGoesToTheDeadLetterTopic() {
+        assertThatThrownBy(() -> consumer.consume("this is not json"))
+                .isInstanceOf(InvalidEventException.class);
 
-        verify(notificationRepository, never()).save(any(Notification.class));
-
-        assertEquals(1.0, registry.counter("notification.events.received").count());
-        assertEquals(1.0, registry.counter("notification.events.invalid").count());
+        verifyNoInteractions(service);
+        assertThat(registry.counter("notification.events.invalid").count()).isEqualTo(1.0);
     }
 
-@Test
-void shouldIgnoreUnsupportedEventType() {
-    String message = """
-            {
-              "eventId": "evt-002",
-              "eventType": "AppointmentCancelled",
-              "occurredAt": "2026-12-10T09:00:00",
-              "appointmentId": 101,
-              "patientId": 201,
-              "doctorId": 301,
-              "appointmentDate": "2026-12-15T10:00:00"
-            }
-            """;
+    @Test
+    void emptyMessageIsInvalidToo() {
+        assertThatThrownBy(() -> consumer.consume("  ")).isInstanceOf(InvalidEventException.class);
+        assertThatThrownBy(() -> consumer.consume(null)).isInstanceOf(InvalidEventException.class);
+        verifyNoInteractions(service);
+    }
 
-    consumer.consume(message);
+    @Test
+    void invalidEventFromTheServiceIsCountedAndRethrown() {
+        doThrow(new InvalidEventException("Unsupported event type: X")).when(service).handle(any());
 
-    verify(notificationRepository, never()).save(any(Notification.class));
+        assertThatThrownBy(() -> consumer.consume(TestEvents.json("evt-3", "X", 1, 2, 3, null)))
+                .isInstanceOf(InvalidEventException.class);
 
-    assertEquals(1.0, registry.counter("notification.events.unsupported").count());
-}
+        assertThat(registry.counter("notification.events.invalid").count()).isEqualTo(1.0);
+        assertThat(registry.counter("notification.events.failed").count()).isZero();
+    }
 
-@Test
-void shouldIncrementFailedMetricWhenDatabaseFails() {
-    String message = """
-            {
-              "eventId": "evt-003",
-              "eventType": "AppointmentCreated",
-              "occurredAt": "2026-12-10T09:00:00",
-              "appointmentId": 101,
-              "patientId": 201,
-              "doctorId": 301,
-              "appointmentDate": "2026-12-15T10:00:00"
-            }
-            """;
+    @Test
+    void technicalFailureIsCountedAndRethrownSoTheRecordIsRetried() {
+        doThrow(new IllegalStateException("database is down")).when(service).handle(any());
 
-    when(notificationRepository.existsByEventId("evt-003"))
-            .thenReturn(false);
+        assertThatThrownBy(() -> consumer.consume(TestEvents.json("evt-4", "AppointmentCreated", 1, 2, 3, null)))
+                .isInstanceOf(IllegalStateException.class);
 
-    when(notificationRepository.save(any(Notification.class)))
-            .thenThrow(new RuntimeException("Database unavailable"));
-
-    assertThrows(RuntimeException.class, () -> consumer.consume(message));
-
-    assertEquals(1.0, registry.counter("notification.events.failed").count());
-    assertEquals(0.0, registry.counter("notification.events.processed").count());
-}
-
+        assertThat(registry.counter("notification.events.failed").count()).isEqualTo(1.0);
+        assertThat(registry.counter("notification.events.invalid").count()).isZero();
+    }
 }

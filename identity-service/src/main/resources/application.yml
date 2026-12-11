@@ -4,14 +4,21 @@ server:
 spring:
   application:
     name: identity-service
-  # Database (uncomment after adding JPA/Postgres deps). docker-compose already passes DB_URL/DB_USER/DB_PASSWORD.
-  # datasource:
-  #   url: ${DB_URL:jdbc:postgresql://localhost:5432/identity_db}
-  #   username: ${DB_USER:clinic}
-  #   password: ${DB_PASSWORD:clinic}
-  # Kafka (uncomment after adding spring-boot-starter-kafka). docker-compose passes KAFKA_BOOTSTRAP_SERVERS.
-  # kafka:
-  #   bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/identity_db}
+    username: ${DB_USER:clinic}
+    password: ${DB_PASSWORD:clinic}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+clinic:
+  security:
+    jwt-secret: ${JWT_SECRET:local-dev-secret-change-this-to-at-least-32-characters}
+    access-token-minutes: ${JWT_ACCESS_TOKEN_MINUTES:60}
 
 management:
   endpoints:
@@ -22,3 +29,7 @@ management:
     health:
       probes:
         enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

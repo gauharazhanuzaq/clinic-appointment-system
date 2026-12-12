@@ -1,0 +1,5 @@
+# Profile used by docker-compose (SPRING_PROFILES_ACTIVE=docker).
+# The file name already ties these settings to the profile; no spring.config.activate.on-profile here.
+logging:
+  level:
+    kz.clinic: INFO

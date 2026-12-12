@@ -1,0 +1,2 @@
+kz.clinic.common.web.CommonWebAutoConfiguration
+kz.clinic.common.security.DownstreamSecurityAutoConfiguration

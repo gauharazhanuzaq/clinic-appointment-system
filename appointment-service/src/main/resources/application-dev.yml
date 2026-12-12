@@ -1,0 +1,4 @@
+# Local run from the IDE (default profile). Postgres and Kafka come from `docker compose up -d postgres kafka`.
+logging:
+  level:
+    kz.clinic: DEBUG

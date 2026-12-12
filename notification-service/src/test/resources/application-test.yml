@@ -1,0 +1,15 @@
+spring:
+  kafka:
+    admin:
+      auto-create: false      # no broker in most tests; the Kafka test switches it on
+
+INTERNAL_API_TOKEN: test-only-internal-token-12345678901234567890
+JWT_SECRET: test-only-jwt-secret-12345678901234567890
+
+clinic:
+  notification:
+    retry:
+      enabled: false        # tests drive retries explicitly
+    kafka:
+      max-retries: 1
+      backoff-ms: 100

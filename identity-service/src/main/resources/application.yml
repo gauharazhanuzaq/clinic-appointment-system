@@ -1,0 +1,50 @@
+server:
+  port: ${SERVER_PORT:8081}
+  forward-headers-strategy: framework   # trust X-Forwarded-* from the gateway (OpenAPI server URL = gateway)
+
+spring:
+  application:
+    name: identity-service
+  profiles:
+    default: dev
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/identity_db}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+clinic:
+  security:
+    jwt-secret: ${JWT_SECRET}
+    internal-token: ${INTERNAL_API_TOKEN}
+    cors-origin: ${CORS_ORIGIN:http://localhost:3000}
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
+    access-token-minutes: ${JWT_ACCESS_TOKEN_MINUTES:60}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

@@ -1,0 +1,7 @@
+# Local development (default profile): readable console logs, SQL visible.
+logging:
+  level:
+    kz.clinic: DEBUG
+spring:
+  jpa:
+    show-sql: false

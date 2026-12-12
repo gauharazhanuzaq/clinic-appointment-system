@@ -1,0 +1,7 @@
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    kz.clinic: INFO

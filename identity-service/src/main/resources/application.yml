@@ -17,6 +17,8 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+    # db/seed = demo data (repeatable R__ migrations); the test profile leaves it out
+    locations: classpath:db/migration,classpath:db/seed
 
 clinic:
   security:

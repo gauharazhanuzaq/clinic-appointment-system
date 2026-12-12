@@ -1,4 +1,6 @@
 spring:
+  flyway:
+    locations: classpath:db/migration   # no demo seed data in tests
   kafka:
     admin:
       auto-create: false      # no broker in most tests; the Kafka test switches it on

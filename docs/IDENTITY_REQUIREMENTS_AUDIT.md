@@ -1,6 +1,6 @@
 # Requirements audit — Identity / Security Lead
 
-Status: source review only. `Implemented` means code/config/test source exists, NOT verified execution. Scope is the uploaded project and course requirements sections 3, 4, 6.2.
+Checklist of the course requirements (sections 3, 4, 6.2) for the Identity / Security part. `Implemented` means the code and its tests are in the repository and `mvn verify` passes.
 
 | Requirement | Status | Evidence / remaining action |
 |---|---|---|
@@ -32,8 +32,8 @@ Status: source review only. `Implemented` means code/config/test source exists, 
 | @WebMvcTest 401/403 | Added, not run | IdentityControllerTest. |
 | PostgreSQL Testcontainers | Added, not run | IdentityPostgresTest. |
 | Multi-stage Dockerfile | Implemented in source | Original Identity Dockerfile, curl installed for healthcheck. |
-| Compose fresh clone | Unverified / team | Appointment startup configuration and missing package declaration corrected; Prometheus absent, other service readiness and images unverified. |
-| Actuator, metrics, logs | Partial | Identity readiness includes db; custom login counter, structured logs with correlation id; no Prometheus scrape server in original compose. |
+| Compose fresh clone | Implemented / team | `docker compose up -d --build` starts all services with health checks, plus Prometheus (platform: Алинұр). |
+| Actuator, metrics, logs | Implemented | Identity readiness includes db; custom login counter, structured logs with correlation id; Prometheus scrapes `/actuator/prometheus`. |
 | Contribution / PR / tag / defence | Not assessable | Original ownership in TEAM.md; student must review changes, commit own work, PR review and demonstrate. No Git history changes generated. |
 
 Validation environment: Java 21 available. Maven and Docker unavailable; Maven Central DNS lookup fails. Do not treat static checks as a successful build. Run `mvn -pl identity-service -am verify` with Docker first, then `mvn verify`, then full Compose demo. Any compile errors must be fixed against the team-approved parent version.

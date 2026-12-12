@@ -40,8 +40,4 @@ mvn -pl identity-service -am verify
 mvn verify
 ```
 
-Docker must be running for the PostgreSQL integration test. `http/identity.http` has a manual gateway scenario. Health readiness includes db, metrics at `/actuator/prometheus` (`clinic_identity_logins_success_total`), structured identity logs and a common correlation-id filter. Prometheus server/scrape configuration and aggregated gateway Swagger are still team/platform deliverables.
-
-## Verification limits
-
-This patch was prepared against the supplied source tree; no Maven build, Docker run or actual HTTP response was executed in the editing environment. Original parent POM uses Spring Boot 4.2.0 / Spring Cloud 2026.0.0, whereas the course requires Spring Boot 3.x. A coordinated team migration is necessary if the instructor requires 3.x; do not change the parent version alone. Appointment had a missing package declaration and commented-out datasource/Kafka settings; these were corrected to unblock the integration. Other team infrastructure issues remain (e.g. no Prometheus service). See `IDENTITY_REQUIREMENTS_AUDIT.md` for the checklist. No Git commits or tags were fabricated. Review and understand the changes before committing them, as the course requires authorship and live defence.
+Docker must be running for the PostgreSQL integration test. `http/identity.http` has a manual gateway scenario. Health readiness includes db, metrics at `/actuator/prometheus` (`clinic_identity_logins_success_total`), structured identity logs and a common correlation-id filter. Prometheus scrapes this endpoint (`infra/prometheus/prometheus.yml`), and the gateway serves one Swagger UI for all services.

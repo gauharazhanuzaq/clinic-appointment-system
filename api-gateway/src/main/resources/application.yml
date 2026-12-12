@@ -8,6 +8,11 @@ spring:
     gateway:
       server:
         webflux:
+          # Since Gateway 4.1.x/5.x the X-Forwarded-* headers are added only when trusted-proxies is set.
+          # Without them the services cannot tell they were called via the gateway, and Swagger shows
+          # internal URLs such as http://identity-service:8081. Default: loopback and private networks
+          # (the browser reaches the container through Docker's port mapping).
+          trusted-proxies: ${GATEWAY_TRUSTED_PROXIES:127\.0\.0\.1|0:0:0:0:0:0:0:1|10\..*|172\.(1[6-9]|2[0-9]|3[01])\..*|192\.168\..*}
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:

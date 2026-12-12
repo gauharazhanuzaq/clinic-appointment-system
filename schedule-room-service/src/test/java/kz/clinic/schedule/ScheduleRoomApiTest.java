@@ -207,7 +207,6 @@ class ScheduleRoomApiTest {
         reserve(bookedSlot, 601).andExpect(status().isOk());
 
         postJson("/api/schedules/" + scheduleId + "/withdraw", "{\"reason\":\"Doctor is ill\"}")
-                .andDo(org.springframework.test.web.servlet.result.MockMvcResultHandlers.print())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.scheduleId").value(scheduleId))
                 .andExpect(jsonPath("$.affectedAppointments").value(1));

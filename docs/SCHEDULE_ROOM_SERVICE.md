@@ -35,7 +35,7 @@ The versioned paths are `/api/v1/rooms`, `/api/v1/schedules`, `/api/v1/slots`; t
 | GET | `/api/v1/slots/{id}` | one slot |
 | GET | `/api/v1/slots/{id}/availability` | `{"slotId":1,"available":true,"status":"AVAILABLE",...,"reason":null}`. `reason` is `RESERVED` or `SLOT_IN_PAST` |
 
-Role checks (who may create rooms or schedules) are not enforced yet. They come with Мирас's RBAC through `X-User-Roles`.
+Only DOCTOR or ADMIN can create or change rooms and schedules (checked at the gateway and again in the service), and a doctor can change only their own schedules. Any logged-in user can read slots.
 
 ## Internal API (for Appointment Service — Әмина)
 

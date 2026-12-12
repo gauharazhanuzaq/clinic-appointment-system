@@ -1,3 +1,4 @@
+
 package kz.clinic.notification.service;
 
 import kz.clinic.common.error.ForbiddenException;
@@ -32,7 +33,6 @@ import static kz.clinic.notification.repository.NotificationSpecifications.forPa
 import static kz.clinic.notification.repository.NotificationSpecifications.ofType;
 import static kz.clinic.notification.repository.NotificationSpecifications.withStatus;
 
-
 @Service
 public class NotificationQueryService {
 
@@ -42,38 +42,64 @@ public class NotificationQueryService {
     private final NotificationAttemptRepository attempts;
     private final Clock clock;
 
-    public NotificationQueryService(NotificationRepository notifications, NotificationAttemptRepository attempts, Clock clock) {
+    public NotificationQueryService(
+            NotificationRepository notifications,
+            NotificationAttemptRepository attempts,
+            Clock clock) {
         this.notifications = notifications;
         this.attempts = attempts;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
-    public Page<Notification> search(CurrentUser actor, Long patientId, Long doctorId, Long appointmentId,
-                                     NotificationStatus status, NotificationType type,
-                                     LocalDateTime from, LocalDateTime to, int page, int size) {
+    public Page<Notification> search(
+            CurrentUser actor,
+            Long patientId,
+            Long doctorId,
+            Long appointmentId,
+            NotificationStatus status,
+            NotificationType type,
+            LocalDateTime from,
+            LocalDateTime to,
+            int page,
+            int size) {
+
         if (!actor.hasRole("ADMIN")) {
             if (actor.hasRole("PATIENT")) {
-                requireSelf(actor, patientId, "You can only list your own notifications");
+                requireSelf(actor, patientId,
+                        "You can only list your own notifications");
                 patientId = actor.id();
             } else if (actor.hasRole("DOCTOR")) {
-                requireSelf(actor, doctorId, "You can only list notifications about your own appointments");
+                requireSelf(actor, doctorId,
+                        "You can only list notifications about your own appointments");
                 doctorId = actor.id();
             } else {
-                throw new ForbiddenException("ROLE_NOT_ALLOWED", "Your role cannot list notifications");
+                throw new ForbiddenException(
+                        "ROLE_NOT_ALLOWED",
+                        "Your role cannot list notifications");
             }
         }
-        // Optional filters intentionally return null when their value is absent.
-        // Remove those entries before composing the specification (Spring Data 4
-        // rejects null elements in Specification.allOf(Iterable)).
+
+        // Exclude absent optional filters before composing the specification.
         List<Specification<Notification>> filters = Stream.of(
-                        forPatient(patientId), forDoctor(doctorId), forAppointment(appointmentId),
-                        withStatus(status), ofType(type), createdFrom(from), createdBefore(to))
+                        forPatient(patientId),
+                        forDoctor(doctorId),
+                        forAppointment(appointmentId),
+                        withStatus(status),
+                        ofType(type),
+                        createdFrom(from),
+                        createdBefore(to))
                 .filter(Objects::nonNull)
                 .toList();
+
         Specification<Notification> spec = Specification.allOf(filters);
-        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, MAX_PAGE_SIZE)),
-                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+
+        PageRequest pageable = PageRequest.of(
+                Math.max(0, page),
+                Math.max(1, Math.min(size, MAX_PAGE_SIZE)),
+                Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
         return notifications.findAll(spec, pageable);
     }
 
@@ -93,9 +119,15 @@ public class NotificationQueryService {
     @Transactional
     public Notification markRead(CurrentUser actor, Long id) {
         Notification notification = load(id);
-        if (!actor.hasRole("ADMIN") && !(actor.hasRole("PATIENT") && actor.id().equals(notification.getPatientId()))) {
-            throw new ForbiddenException("RESOURCE_NOT_OWNED", "Only the addressee can mark a notification as read");
+
+        if (!actor.hasRole("ADMIN")
+                && !(actor.hasRole("PATIENT")
+                && actor.id().equals(notification.getPatientId()))) {
+            throw new ForbiddenException(
+                    "RESOURCE_NOT_OWNED",
+                    "Only the addressee can mark a notification as read");
         }
+
         notification.markRead(LocalDateTime.now(clock));
         return notification;
     }
@@ -103,35 +135,54 @@ public class NotificationQueryService {
     @Transactional(readOnly = true)
     public Map<NotificationStatus, Long> summary(CurrentUser actor) {
         requireAdmin(actor);
-        Map<NotificationStatus, Long> result = new EnumMap<>(NotificationStatus.class);
+
+        Map<NotificationStatus, Long> result =
+                new EnumMap<>(NotificationStatus.class);
+
         for (NotificationStatus status : NotificationStatus.values()) {
             result.put(status, 0L);
         }
-        notifications.countGroupedByStatus().forEach(row -> result.put(row.getStatus(), row.getTotal()));
+
+        notifications.countGroupedByStatus()
+                .forEach(row -> result.put(row.getStatus(), row.getTotal()));
+
         return result;
     }
 
     public void requireAdmin(CurrentUser actor) {
         if (!actor.hasRole("ADMIN")) {
-            throw new ForbiddenException("ADMIN_ONLY", "Only administrators can do this");
+            throw new ForbiddenException(
+                    "ADMIN_ONLY",
+                    "Only administrators can do this");
         }
     }
 
     private Notification load(Long id) {
         return notifications.findById(id)
-                .orElseThrow(() -> new NotFoundException("NOTIFICATION_NOT_FOUND", "Notification " + id + " not found"));
+                .orElseThrow(() -> new NotFoundException(
+                        "NOTIFICATION_NOT_FOUND",
+                        "Notification " + id + " not found"));
     }
 
     private static void requireParticipant(CurrentUser actor, Notification n) {
         if (actor.hasRole("ADMIN")
-                || (actor.hasRole("PATIENT") && actor.id().equals(n.getPatientId()))
-                || (actor.hasRole("DOCTOR") && actor.id().equals(n.getDoctorId()))) {
+                || (actor.hasRole("PATIENT")
+                && actor.id().equals(n.getPatientId()))
+                || (actor.hasRole("DOCTOR")
+                && actor.id().equals(n.getDoctorId()))) {
             return;
         }
-        throw new ForbiddenException("RESOURCE_NOT_OWNED", "You do not have permission to access this notification");
+
+        throw new ForbiddenException(
+                "RESOURCE_NOT_OWNED",
+                "You do not have permission to access this notification");
     }
 
-    private static void requireSelf(CurrentUser actor, Long requestedId, String message) {
+    private static void requireSelf(
+            CurrentUser actor,
+            Long requestedId,
+            String message) {
+
         if (requestedId != null && !requestedId.equals(actor.id())) {
             throw new ForbiddenException("RESOURCE_NOT_OWNED", message);
         }

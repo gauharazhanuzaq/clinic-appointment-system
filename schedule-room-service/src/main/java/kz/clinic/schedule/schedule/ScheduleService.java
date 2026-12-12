@@ -1,3 +1,4 @@
+
 package kz.clinic.schedule.schedule;
 
 import kz.clinic.common.error.BadRequestException;

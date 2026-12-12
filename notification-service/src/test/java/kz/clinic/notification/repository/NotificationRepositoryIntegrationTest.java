@@ -1,3 +1,4 @@
+
 package kz.clinic.notification.repository;
 
 import kz.clinic.common.event.EventTypes;
@@ -31,7 +32,6 @@ import static kz.clinic.notification.repository.NotificationSpecifications.withS
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-
 @Testcontainers
 @ActiveProfiles("test")
 @SpringBootTest(properties = "spring.kafka.listener.auto-startup=false")
@@ -50,66 +50,103 @@ class NotificationRepositoryIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
     }
 
-    @Autowired NotificationRepository notifications;
-    @Autowired NotificationAttemptRepository attempts;
+    @Autowired
+    NotificationRepository notifications;
+
+    @Autowired
+    NotificationAttemptRepository attempts;
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 10, 12, 0);
 
     private Notification create(long patientId, NotificationType type) {
         Notification n = Notification.fromEvent(
-                TestEvents.event("evt-" + UUID.randomUUID(), type.eventType(), 500L, patientId, 301L,
-                        null, type == NotificationType.RESCHEDULED ? NOW : null),
-                type, NOW);
+                TestEvents.event(
+                        "evt-" + UUID.randomUUID(),
+                        type.eventType(),
+                        500L,
+                        patientId,
+                        301L,
+                        null,
+                        type == NotificationType.RESCHEDULED ? NOW : null
+                ),
+                type,
+                NOW
+        );
         return notifications.saveAndFlush(n);
     }
 
     @Test
     void notificationWithItsAttemptsIsStoredInOrder() {
-        Notification n = Notification.fromEvent(TestEvents.created("evt-" + UUID.randomUUID()), NotificationType.BOOKED, NOW);
+        Notification n = Notification.fromEvent(
+                TestEvents.created("evt-" + UUID.randomUUID()),
+                NotificationType.BOOKED,
+                NOW
+        );
         n.recordDelivery(false, "smtp down", 3, NOW);
         n.recordDelivery(true, null, 3, NOW.plusMinutes(1));
 
         Notification saved = notifications.saveAndFlush(n);
 
-        List<NotificationAttempt> stored = attempts.findByNotification_IdOrderByAttemptNoAsc(saved.getId());
+        List<NotificationAttempt> stored =
+                attempts.findByNotification_IdOrderByAttemptNoAsc(saved.getId());
+
         assertThat(stored).extracting(NotificationAttempt::getAttemptNo).containsExactly(1, 2);
         assertThat(stored).extracting(NotificationAttempt::isSuccess).containsExactly(false, true);
         assertThat(stored.getFirst().getError()).isEqualTo("smtp down");
-        assertThat(notifications.findById(saved.getId()).orElseThrow().getStatus()).isEqualTo(NotificationStatus.SENT);
+        assertThat(notifications.findById(saved.getId()).orElseThrow().getStatus())
+                .isEqualTo(NotificationStatus.SENT);
     }
 
     @Test
     void theSameEventIdCannotBeStoredTwice() {
         String eventId = "evt-" + UUID.randomUUID();
-        notifications.saveAndFlush(Notification.fromEvent(TestEvents.created(eventId), NotificationType.BOOKED, NOW));
+
+        notifications.saveAndFlush(
+                Notification.fromEvent(TestEvents.created(eventId), NotificationType.BOOKED, NOW)
+        );
 
         assertThat(notifications.existsByEventId(eventId)).isTrue();
+
         assertThatThrownBy(() -> notifications.saveAndFlush(
-                Notification.fromEvent(TestEvents.created(eventId), NotificationType.BOOKED, NOW)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                Notification.fromEvent(TestEvents.created(eventId), NotificationType.BOOKED, NOW)
+        )).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void filtersAndPagingWork() {
-        long patient = 880_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 100_000L);
+        long patient = 880_000L
+                + Math.abs(UUID.randomUUID().getMostSignificantBits() % 100_000L);
+
         create(patient, NotificationType.BOOKED);
         create(patient, NotificationType.BOOKED);
+
         Notification confirmed = create(patient, NotificationType.CONFIRMED);
         confirmed.recordDelivery(true, null, 3, NOW);
         notifications.saveAndFlush(confirmed);
-        create(patient + 1, NotificationType.BOOKED);   // someone else
 
-        Page<Notification> all = notifications.findAll(Specification.allOf(forPatient(patient)), PageRequest.of(0, 2));
+        create(patient + 1, NotificationType.BOOKED);
+
+        Page<Notification> all = notifications.findAll(
+                Specification.allOf(forPatient(patient)),
+                PageRequest.of(0, 2)
+        );
+
         Page<Notification> booked = notifications.findAll(
-                Specification.allOf(forPatient(patient), ofType(NotificationType.BOOKED)), PageRequest.of(0, 10));
+                Specification.allOf(forPatient(patient), ofType(NotificationType.BOOKED)),
+                PageRequest.of(0, 10)
+        );
+
         Page<Notification> sent = notifications.findAll(
-                Specification.allOf(forPatient(patient), withStatus(NotificationStatus.SENT)), PageRequest.of(0, 10));
+                Specification.allOf(forPatient(patient), withStatus(NotificationStatus.SENT)),
+                PageRequest.of(0, 10)
+        );
 
         assertThat(all.getTotalElements()).isEqualTo(3);
         assertThat(all.getContent()).hasSize(2);
         assertThat(booked.getTotalElements()).isEqualTo(2);
         assertThat(sent.getContent()).singleElement()
-                .extracting(Notification::getType).isEqualTo(NotificationType.CONFIRMED);
+                .extracting(Notification::getType)
+                .isEqualTo(NotificationType.CONFIRMED);
     }
 
     @Test
@@ -122,7 +159,8 @@ class NotificationRepositoryIntegrationTest {
         loaded.recordDelivery(true, null, 3, NOW);
         notifications.saveAndFlush(loaded);
 
-        assertThat(notifications.findById(n.getId()).orElseThrow().getVersion()).isGreaterThan(before);
+        assertThat(notifications.findById(n.getId()).orElseThrow().getVersion())
+                .isGreaterThan(before);
     }
 
     @Test
@@ -133,7 +171,8 @@ class NotificationRepositoryIntegrationTest {
         assertThat(failed.getAttemptCount()).isEqualTo(3);
         assertThat(failed.canBeRetried(3)).isFalse();
         assertThat(attempts.findByNotification_IdOrderByAttemptNoAsc(failed.getId())).hasSize(3);
-        assertThat(notifications.findByEventId("seed-evt-001").orElseThrow().getType()).isEqualTo(NotificationType.BOOKED);
+        assertThat(notifications.findByEventId("seed-evt-001").orElseThrow().getType())
+                .isEqualTo(NotificationType.BOOKED);
     }
 
     @Test
@@ -151,10 +190,13 @@ class NotificationRepositoryIntegrationTest {
         n.recordDelivery(false, "boom", 3, NOW);
         notifications.saveAndFlush(n);
 
-        List<Notification> due = notifications.findTop50ByStatusAndAttemptCountLessThanOrderByIdAsc(NotificationStatus.FAILED, 3);
+        List<Notification> due =
+                notifications.findTop50ByStatusAndAttemptCountLessThanOrderByIdAsc(
+                        NotificationStatus.FAILED, 3
+                );
 
         assertThat(due).extracting(Notification::getId).contains(n.getId());
-        assertThat(due).extracting(Notification::getEventId).doesNotContain("seed-evt-003");   // limit reached
+        assertThat(due).extracting(Notification::getEventId).doesNotContain("seed-evt-003");
         assertThat(EventTypes.REMINDER_REQUESTED).isEqualTo(n.getEventType());
     }
 }

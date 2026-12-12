@@ -1,3 +1,4 @@
+
 package kz.clinic.notification.consumer;
 
 import kz.clinic.common.event.EventTypes;
@@ -42,7 +43,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-
 @Testcontainers
 @ActiveProfiles("test")
 @SpringBootTest(properties = {
@@ -70,16 +70,21 @@ class AppointmentEventConsumerKafkaTest {
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
     }
 
-    @Autowired KafkaTemplate<String, String> kafkaTemplate;
-    @Autowired NotificationRepository notifications;
-    @Autowired NotificationAttemptRepository attempts;
+    @Autowired
+    KafkaTemplate<String, String> kafkaTemplate;
+
+    @Autowired
+    NotificationRepository notifications;
+
+    @Autowired
+    NotificationAttemptRepository attempts;
 
     private static String unique(String prefix) {
         return prefix + "-" + UUID.randomUUID();
     }
 
     private void send(long appointmentId, String json) {
-        // the key is the appointment id, exactly like Appointment Service: events of one appointment stay in order
+        // Events of one appointment stay in order.
         kafkaTemplate.send(EventTypes.APPOINTMENT_EVENTS_TOPIC, String.valueOf(appointmentId), json);
     }
 
@@ -99,19 +104,25 @@ class AppointmentEventConsumerKafkaTest {
         assertThat(n.getType()).isEqualTo(NotificationType.BOOKED);
         assertThat(n.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(n.getPatientId()).isEqualTo(201L);
-        List<NotificationAttempt> history = attempts.findByNotification_IdOrderByAttemptNoAsc(n.getId());
+
+        List<NotificationAttempt> history =
+                attempts.findByNotification_IdOrderByAttemptNoAsc(n.getId());
+
         assertThat(history).singleElement().satisfies(a -> assertThat(a.isSuccess()).isTrue());
     }
 
     @Test
     void allFiveEventTypesOfTheContractAreProcessed() {
-        long appointmentId = 60_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 10_000L);
+        long appointmentId = 60_000L
+                + Math.abs(UUID.randomUUID().getMostSignificantBits() % 10_000L);
+
         Map<String, NotificationType> expected = Map.of(
                 unique("evt-c"), NotificationType.BOOKED,
                 unique("evt-f"), NotificationType.CONFIRMED,
                 unique("evt-x"), NotificationType.CANCELLED,
                 unique("evt-r"), NotificationType.RESCHEDULED,
-                unique("evt-m"), NotificationType.REMINDER);
+                unique("evt-m"), NotificationType.REMINDER
+        );
 
         expected.forEach((eventId, type) -> {
             String extra = switch (type) {
@@ -119,29 +130,46 @@ class AppointmentEventConsumerKafkaTest {
                 case RESCHEDULED -> "\"previousAppointmentDate\":\"2026-12-14T09:00:00\"";
                 default -> null;
             };
-            send(appointmentId, TestEvents.json(eventId, type.eventType(), appointmentId, 202, 302, extra));
+
+            send(appointmentId,
+                    TestEvents.json(eventId, type.eventType(), appointmentId, 202, 302, extra));
         });
 
-        expected.forEach((eventId, type) -> assertThat(awaitNotification(eventId).getType()).isEqualTo(type));
+        expected.forEach((eventId, type) ->
+                assertThat(awaitNotification(eventId).getType()).isEqualTo(type));
+
         Notification cancelled = notifications.findAll(
-                Specification.allOf(NotificationSpecifications.forAppointment(appointmentId),
-                        NotificationSpecifications.ofType(NotificationType.CANCELLED))).getFirst();
+                Specification.allOf(
+                        NotificationSpecifications.forAppointment(appointmentId),
+                        NotificationSpecifications.ofType(NotificationType.CANCELLED)
+                )
+        ).getFirst();
+
         assertThat(cancelled.getMessage()).contains("Doctor is ill");
     }
 
     @Test
     void aDuplicateEventDoesNotCreateASecondNotification() {
-        long appointmentId = 70_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 10_000L);
+        long appointmentId = 70_000L
+                + Math.abs(UUID.randomUUID().getMostSignificantBits() % 10_000L);
+
         String eventId = unique("evt-dup");
         String sentinelId = unique("evt-sentinel");
-        String json = TestEvents.json(eventId, EventTypes.APPOINTMENT_CREATED, appointmentId, 203, 303, null);
+
+        String json = TestEvents.json(
+                eventId, EventTypes.APPOINTMENT_CREATED, appointmentId, 203, 303, null);
 
         send(appointmentId, json);
         send(appointmentId, json);
-        send(appointmentId, TestEvents.json(sentinelId, EventTypes.APPOINTMENT_CONFIRMED, appointmentId, 203, 303, null));
+        send(appointmentId,
+                TestEvents.json(sentinelId, EventTypes.APPOINTMENT_CONFIRMED,
+                        appointmentId, 203, 303, null));
 
-        awaitNotification(sentinelId);   // same key = same partition: when the sentinel is done, both duplicates were seen
-        long forAppointment = notifications.count(NotificationSpecifications.forAppointment(appointmentId));
+        awaitNotification(sentinelId);
+
+        long forAppointment =
+                notifications.count(NotificationSpecifications.forAppointment(appointmentId));
+
         assertThat(forAppointment).isEqualTo(2);
     }
 
@@ -151,11 +179,14 @@ class AppointmentEventConsumerKafkaTest {
         String eventId = unique("evt-after-garbage");
 
         send(404, garbage);
-        send(404, TestEvents.json(eventId, EventTypes.APPOINTMENT_CREATED, 404, 204, 304, null));
+        send(404, TestEvents.json(
+                eventId, EventTypes.APPOINTMENT_CREATED, 404, 204, 304, null));
 
-        assertThat(awaitNotification(eventId).getStatus()).isEqualTo(NotificationStatus.SENT);   // consumer was not blocked
+        assertThat(awaitNotification(eventId).getStatus()).isEqualTo(NotificationStatus.SENT);
+
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
-                assertThat(readDeadLetters()).anySatisfy(record -> assertThat(record.value()).isEqualTo(garbage)));
+                assertThat(readDeadLetters())
+                        .anySatisfy(record -> assertThat(record.value()).isEqualTo(garbage)));
     }
 
     @Test
@@ -166,7 +197,9 @@ class AppointmentEventConsumerKafkaTest {
         send(405, json);
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
-                assertThat(readDeadLetters()).anySatisfy(record -> assertThat(record.value()).contains(eventId)));
+                assertThat(readDeadLetters())
+                        .anySatisfy(record -> assertThat(record.value()).contains(eventId)));
+
         assertThat(notifications.findByEventId(eventId)).isEmpty();
     }
 
@@ -177,38 +210,47 @@ class AppointmentEventConsumerKafkaTest {
                 ConsumerConfig.GROUP_ID_CONFIG, "dlt-test-" + UUID.randomUUID(),
                 ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
                 ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class
+        );
+
         List<ConsumerRecord<String, String>> result = new ArrayList<>();
+
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(config)) {
-            // Assign partitions directly: creating a fresh random consumer group on
-            // every Awaitility poll needlessly triggers coordinator rebalances and
-            // can make the test miss records while the broker is shutting down.
-            List<TopicPartition> partitions = consumer.partitionsFor(KafkaConsumerConfig.APPOINTMENT_EVENTS_DLT)
-                    .stream()
-                    .map(info -> new TopicPartition(info.topic(), info.partition()))
-                    .toList();
+            // Assign partitions directly to avoid repeated consumer group rebalances.
+            List<TopicPartition> partitions =
+                    consumer.partitionsFor(KafkaConsumerConfig.APPOINTMENT_EVENTS_DLT)
+                            .stream()
+                            .map(info -> new TopicPartition(info.topic(), info.partition()))
+                            .toList();
+
             consumer.assign(partitions);
             consumer.seekToBeginning(partitions);
 
             long deadline = System.currentTimeMillis() + 3_000;
+
             while (System.currentTimeMillis() < deadline) {
                 var polled = consumer.poll(Duration.ofMillis(250));
                 polled.forEach(result::add);
+
                 if (!result.isEmpty() && polled.isEmpty()) {
                     break;
                 }
             }
         }
+
         return result;
     }
 
     @TestConfiguration(proxyBeanMethods = false)
     static class KafkaTestConfig {
 
-        /** In production Appointment Service declares this topic; the test needs it because it runs alone. */
+        /** The test declares the appointment topic because it runs independently. */
         @Bean
         NewTopic appointmentEventsTopic() {
-            return TopicBuilder.name(EventTypes.APPOINTMENT_EVENTS_TOPIC).partitions(3).replicas(1).build();
+            return TopicBuilder.name(EventTypes.APPOINTMENT_EVENTS_TOPIC)
+                    .partitions(3)
+                    .replicas(1)
+                    .build();
         }
     }
 }

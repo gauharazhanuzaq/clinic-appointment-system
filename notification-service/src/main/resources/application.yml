@@ -21,6 +21,8 @@ spring:
 
   flyway:
     enabled: true
+    # db/seed = demo data (repeatable R__ migrations); the test profile leaves it out
+    locations: classpath:db/migration,classpath:db/seed
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}

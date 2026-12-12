@@ -18,6 +18,31 @@ Swagger UI for **all** services: http://localhost:8080/swagger-ui.html. Pick a s
 
 Metrics: http://localhost:9090 (Prometheus, *Status → Targets* must show every service as UP). Kafka UI (optional): `docker compose --profile tools up -d`, http://localhost:8090.
 
+## Demo data
+
+On the first start every service fills its database with demo data (repeatable Flyway migrations in
+`src/main/resources/db/seed/`; the `test` profile does not load them). The ids match across services.
+The ADMIN account is created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`.
+
+All demo users have the password **`Demo12345!`** (local demo only).
+
+| id | Email | Role | Notes |
+|---|---|---|---|
+| 1000 | aruzhan.patient@clinic.demo | PATIENT | appointments 9001, 9002 (2030), 9008 (completed) |
+| 1001 | daniyar.patient@clinic.demo | PATIENT | 9003 (tomorrow, confirmed), 9006 (completed) |
+| 1002 | madina.patient@clinic.demo | PATIENT | 9004 (pending), 9007 (cancelled) |
+| 1003 | yerlan.patient@clinic.demo | PATIENT | 9005 (in 3 days, confirmed) |
+| 1004 | inactive.patient@clinic.demo | PATIENT | inactive account (login refused) |
+| 2000 | asel.doctor@clinic.demo | DOCTOR | General Practitioner, room R-101 |
+| 2001 | nurlan.doctor@clinic.demo | DOCTOR | Cardiologist, room R-102 |
+| 2002 | dana.doctor@clinic.demo | DOCTOR | Pediatrician, room R-201 |
+| 2003 | timur.doctor@clinic.demo | DOCTOR | Neurologist, room R-202 |
+| 2004 | gulnara.doctor@clinic.demo | DOCTOR | Dermatologist, no schedules yet |
+
+Schedules: doctors 2000–2003 work 09:00–13:00 (30-minute slots) for the next 5 days and one day last week;
+doctor 2000 also on 2030-01-10/11. Dates are relative to the day the database was created, so there are
+always free slots to book. To reset all data: `docker compose down -v`.
+
 ## Docs
 
 Design and decisions (start here for the defence):

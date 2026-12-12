@@ -1,8 +1,0 @@
-**/target/
-**/.idea/
-**/*.iml
-**/.vscode/
-**/.DS_Store
-.git/
-**/*.log
-.env

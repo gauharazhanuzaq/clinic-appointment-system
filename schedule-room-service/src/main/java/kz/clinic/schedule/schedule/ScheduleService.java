@@ -1,3 +1,4 @@
+
 package kz.clinic.schedule.schedule;
 
 import kz.clinic.common.error.BadRequestException;
@@ -125,7 +126,7 @@ public class ScheduleService {
             throw new ConflictException("SCHEDULE_HAS_RESERVATIONS",
                     "Schedule " + id + " has reserved slots; cancel those appointments first");
         }
-        slots.deleteByScheduleId(id);
+        slots.deleteBySchedule_Id(id);
         schedules.delete(s);
     }
 
@@ -143,7 +144,7 @@ public class ScheduleService {
         }
         List<TimeSlot> reserved = slots.findBySchedule_IdAndStatusOrderByStartAt(id, SlotStatus.RESERVED);
         events.scheduleCancelled(s, reason, reserved);
-        slots.deleteByScheduleId(id);
+        slots.deleteBySchedule_Id(id);
         schedules.delete(s);
         return new WithdrawScheduleResponse(id, reserved.size());
     }

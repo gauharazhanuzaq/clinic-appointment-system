@@ -1,9 +1,9 @@
+
 package kz.clinic.schedule.slot;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,9 +27,7 @@ public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
 
     long countBySchedule_IdAndStatus(Long scheduleId, SlotStatus status);
 
-    @Modifying
-    @Query("delete from TimeSlot t where t.schedule.id = :scheduleId")
-    void deleteByScheduleId(@Param("scheduleId") Long scheduleId);
+    void deleteBySchedule_Id(Long scheduleId);
 
     @Query("""
             select t from TimeSlot t
